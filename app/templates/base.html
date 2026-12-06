@@ -8,11 +8,13 @@
   <meta name="csrf-token" content="{{ csrf_token() }}" />
   <title>{% block title %}InventoryLogix{% endblock %}</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}" />
+  {% if not current_user.is_authenticated %}
   <script type="importmap" nonce="{{ csp_nonce }}">
   { "imports": {
     "three": "/static/js/vendor/three.module.js?v=a762b858"
   } }
   </script>
+  {% endif %}
   <!-- Theme init from localStorage (syncs with landing page) -->
   <script nonce="{{ csp_nonce }}">
     (function () {
@@ -115,6 +117,10 @@
                 class="menu-item {{ 'active' if active_page == 'reorder' else '' }}">
                 <span class="nav-text">Procurement Queue</span>
                 <span class="nav-count">{{ '%02d'|format(reorder_count) }}</span>
+              </a>
+              <a href="{{ url_for('ui.replenishment_alerts') }}"
+                class="menu-item {{ 'active' if active_page == 'replenishment' else '' }}">
+                <span class="nav-text">Reorder Alerts</span>
               </a>
               <a href="{{ url_for('ui.suppliers') }}"
                 class="menu-item {{ 'active' if active_page == 'suppliers' else '' }}">
@@ -291,7 +297,9 @@
   <script defer src="{{ url_for('static', filename='js/http-client.js') }}?v=0a957d3f"></script>
   <script defer src="{{ url_for('static', filename='js/session-handler.js') }}?v=1d5a4033"></script>
   <script defer src="{{ url_for('static', filename='js/saas-animations.js') }}?v=1a588d2b"></script>
+  {% if not current_user.is_authenticated %}
   <script type="module" src="{{ url_for('static', filename='js/auth-bg.js') }}?v=1261c4ce"></script>
+  {% endif %}
   {% if not current_user.is_authenticated %}
   <!-- Theme toggle for auth pages + localStorage sync -->
   <script nonce="{{ csp_nonce }}">

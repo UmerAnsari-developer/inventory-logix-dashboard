@@ -14,6 +14,7 @@ from .audit_report_service import AuditReportService
 from .po_service import POService, POServiceError
 from .job_queue_service import JobQueueService, Job
 from .dashboard_service import DashboardService
+from .replenishment_service import ReplenishmentService
 
 __all__ = [
     "AuthService",
@@ -34,4 +35,5 @@ __all__ = [
     "JobQueueService",
     "Job",
     "DashboardService",
+    "ReplenishmentService",
 ]

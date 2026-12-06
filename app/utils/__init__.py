@@ -7,6 +7,7 @@ from .helpers import (
     calculate_total_cost,
     calculate_reorder_point,
     stock_status,
+    days_of_cover,
     json_safe,
 )
 from .cache import (
@@ -44,6 +45,7 @@ __all__ = [
     "calculate_total_cost",
     "calculate_reorder_point",
     "stock_status",
+    "days_of_cover",
     "json_safe",
     "TTLCache",
     "products_cache",

@@ -11,7 +11,7 @@ import logging
 import threading
 from datetime import date, timedelta
 
-from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from ..extensions import limiter
@@ -29,7 +29,7 @@ from ..repositories import (
     WarehouseRepository,
 )
 from ..services import MovementService, ProductService, SettingsService, SupplierService
-from ..utils import format_money_display
+from ..utils import days_of_cover, format_money_display
 from ..utils.cache import (
     api_cache,
     dashboard_cache,
@@ -39,6 +39,7 @@ from ..utils.cache import (
     products_cache,
     reports_cache,
     suppliers_cache,
+    users_cache,
     cache_bust_products,
     cache_bust_suppliers,
     cache_bust_movements,
@@ -769,15 +770,23 @@ def movements():
             if row:
                 export_args["product_id"] = row["id"]
 
-    # Get products for product search dropdown
-    with get_cursor() as cur:
-        cur.execute("SELECT id, sku, name FROM products ORDER BY sku")
-        products = list(cur.fetchall())
+    # Get products for product search dropdown (cached; product writes bust it)
+    def _load_filter_products():
+        with get_cursor() as cur:
+            cur.execute("SELECT id, sku, name FROM products ORDER BY sku")
+            return list(cur.fetchall())
 
-    # Get users for user search dropdown
-    with get_cursor() as cur:
-        cur.execute("SELECT id, username FROM users ORDER BY username")
-        users = list(cur.fetchall())
+    products = products_cache.get_or_set(
+        "movement_filter_products", _load_filter_products
+    )
+
+    # Get users for user search dropdown (cached; user creation busts it)
+    def _load_filter_users():
+        with get_cursor() as cur:
+            cur.execute("SELECT id, username FROM users ORDER BY username")
+            return list(cur.fetchall())
+
+    users = users_cache.get_or_set("movement_filter_users", _load_filter_users)
 
     return render_template(
         "movement_ledger.html",
@@ -2861,6 +2870,246 @@ def _chart_geometry(values, dates):
         "values": values, "max": max_val, "points": points,
         "area": area, "circles": pts, "dates": dates,
     }
+
+
+# ── Replenishment / Reorder Alerts ─────────────────────────────────────
+_REPLENISHMENT_SORT_FIELDS = {
+    "sku", "name", "category", "warehouse", "current_stock", "reorder_point",
+    "on_order", "deficit", "suggested_qty", "eoq", "supplier_name",
+    "supplier_lead_days", "days_cover", "status",
+}
+
+
+def _replenishment_candidates(warehouse: str, category: str) -> list[dict]:
+    """Full candidate list for one warehouse/category (cached, unpaginated)."""
+    from ..services import ReplenishmentService
+    from ..utils.cache import replenishment_alerts_cache
+
+    key = f"replenishment:candidates:{warehouse}:{category}"
+    cached = replenishment_alerts_cache.get(key)
+    if cached is not None:
+        return cached
+    products, _ = ReplenishmentService.get_reorder_candidates(
+        warehouse=warehouse, category=category, limit=10000, offset=0
+    )
+    replenishment_alerts_cache.set(key, products)
+    return products
+
+
+def _replenishment_filter(products, status, sort, order):
+    """Status filter + whitelisted sort; returns ``(rows, applied_sort)``."""
+    if status:
+        products = [p for p in products if p["status"] == status]
+    if sort not in _REPLENISHMENT_SORT_FIELDS:
+        sort = "sku"
+    products = sorted(
+        products,
+        key=lambda p: (p.get(sort) is None, p.get(sort)),
+        reverse=(order == "desc"),
+    )
+    return products, sort
+
+
+@ui_bp.route("/replenishment/alerts")
+@login_required
+def replenishment_alerts():
+    """Reorder alerts page with filters, pagination, and CSV export."""
+    warehouse = request.args.get("warehouse", "")
+    category = request.args.get("category", "")
+    status = request.args.get("status", "")
+    sort = request.args.get("sort", "sku")
+    order = request.args.get("order", "asc")
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    per_page = min(100, max(1, request.args.get("per_page", 20, type=int) or 20))
+
+    products, sort = _replenishment_filter(
+        _replenishment_candidates(warehouse, category), status, sort, order
+    )
+    total = len(products)
+    total_pages = (total + per_page - 1) // per_page
+
+    if request.args.get("format") == "csv":
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow([
+            "SKU", "Name", "Category", "Warehouse", "Current Stock",
+            "Reorder Point", "On Order", "Deficit", "Suggested Qty", "EOQ",
+            "Supplier", "Lead Days", "Days Cover", "Status",
+        ])
+        for p in products:
+            writer.writerow([
+                p["sku"], p["name"], p.get("category") or "",
+                p.get("warehouse") or "", p["current_stock"],
+                p["reorder_point"], p["on_order"], p["deficit"],
+                p["suggested_qty"], p["eoq"], p.get("supplier_name") or "",
+                p.get("supplier_lead_days") or "",
+                p.get("days_cover") if p.get("days_cover") is not None else "",
+                p["status"],
+            ])
+        return Response(
+            out.getvalue(),
+            mimetype="text/csv",
+            headers={"Content-Disposition": "attachment; filename=reorder_alerts.csv"},
+        )
+
+    offset = (page - 1) * per_page
+    products = products[offset:offset + per_page]
+
+    return render_template(
+        "replenishment_alerts.html",
+        products=products,
+        total=total,
+        total_pages=total_pages,
+        page=page,
+        per_page=per_page,
+        sort=sort,
+        order=order,
+        warehouse=warehouse,
+        category=category,
+        status=status,
+        warehouses=ProductRepository.warehouses(),
+        categories=ProductRepository.categories(),
+        active_page="replenishment",
+    )
+
+
+@ui_bp.route("/replenishment/alerts/data")
+@login_required
+def replenishment_alerts_data():
+    """JSON data for the alerts table (AJAX)."""
+    warehouse = request.args.get("warehouse", "")
+    category = request.args.get("category", "")
+    status = request.args.get("status", "")
+    sort = request.args.get("sort", "sku")
+    order = request.args.get("order", "asc")
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    per_page = min(100, max(1, request.args.get("per_page", 20, type=int) or 20))
+
+    products, sort = _replenishment_filter(
+        _replenishment_candidates(warehouse, category), status, sort, order
+    )
+    total = len(products)
+    offset = (page - 1) * per_page
+
+    return {
+        "success": True,
+        "data": products[offset:offset + per_page],
+        "meta": {
+            "page": page,
+            "per_page": per_page,
+            "total": total,
+            "total_pages": (total + per_page - 1) // per_page,
+        },
+    }
+
+
+@ui_bp.route("/replenishment/dashboard")
+@login_required
+def replenishment_dashboard():
+    """Full replenishment dashboard with summary stats."""
+    from ..services import ReplenishmentService
+    from ..utils.cache import replenishment_dashboard_cache
+
+    warehouse = request.args.get("warehouse", "")
+    category = request.args.get("category", "")
+    page = max(1, request.args.get("page", 1, type=int) or 1)
+    per_page = min(100, max(1, request.args.get("per_page", 20, type=int) or 20))
+    offset = (page - 1) * per_page
+
+    cache_key = f"replenishment:dashboard:{warehouse}:{category}:{page}:{per_page}"
+    data = replenishment_dashboard_cache.get(cache_key)
+    if data is None:
+        data = ReplenishmentService.get_replenishment_dashboard_data(
+            warehouse=warehouse, category=category, limit=per_page, offset=offset
+        )
+        replenishment_dashboard_cache.set(cache_key, data)
+
+    return render_template(
+        "replenishment_dashboard.html",
+        data=data,
+        total_pages=(data["total"] + per_page - 1) // per_page,
+        warehouses=ProductRepository.warehouses(),
+        categories=ProductRepository.categories(),
+        warehouse=warehouse,
+        category=category,
+        page=page,
+        per_page=per_page,
+        format_money=format_money_display,
+        active_page="replenishment",
+    )
+
+
+@ui_bp.route("/replenishment/draft-po", methods=["POST"])
+@limiter.limit("30 per minute")
+@login_required
+@write_roles_required
+def create_draft_po_from_replenishment():
+    """Create draft PO from replenishment recommendation."""
+    from ..services import ReplenishmentService
+
+    product_id = request.form.get("product_id", type=int) or 0
+    quantity = request.form.get("quantity", type=int) or 0
+    notes = (request.form.get("notes") or "").strip()
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
+    if not product_id or quantity <= 0:
+        message = "Invalid product or quantity"
+        if is_ajax:
+            return jsonify({"success": False, "error": {"message": message}}), 400
+        flash(message, "error")
+        return redirect(url_for("ui.replenishment_alerts"))
+
+    try:
+        po_id = ReplenishmentService.create_draft_po_from_replenishment(
+            product_id=product_id,
+            quantity=quantity,
+            user_id=current_user.id,
+            notes=notes,
+        )
+        cache_bust_products()
+        cache_bust_purchase_orders()
+        if is_ajax:
+            return jsonify({"success": True, "data": {"po_id": po_id}})
+        flash(f"Draft PO created successfully (PO #{po_id})", "success")
+    except ValueError as e:
+        if is_ajax:
+            return jsonify({"success": False, "error": {"message": str(e)}}), 400
+        flash(str(e), "error")
+    except Exception:
+        current_app.logger.exception("Failed to create draft PO from replenishment")
+        if is_ajax:
+            return jsonify({"success": False, "error": {"message": "Failed to create draft PO"}}), 500
+        flash("Failed to create draft PO", "error")
+
+    return redirect(url_for("ui.replenishment_alerts"))
+
+
+@ui_bp.route("/replenishment/product/<int:product_id>")
+@login_required
+def replenishment_product_detail(product_id: int):
+    """Detail view for a single product's replenishment data."""
+    from ..services import ReplenishmentService
+
+    product = ProductRepository.find(product_id)
+    if not product:
+        abort(404)
+
+    supplier = (
+        SupplierRepository.find(product["supplier_id"])
+        if product.get("supplier_id") else None
+    )
+
+    return render_template(
+        "replenishment_product_detail.html",
+        product=product,
+        supplier=supplier,
+        replenishment=ReplenishmentService.calculate_replenishment_qty(dict(product)),
+        days_cover=days_of_cover(
+            product.get("current_stock"), product.get("demand_rate")
+        ),
+        format_money=format_money_display,
+        active_page="replenishment",
+    )
 
 
 # ── Notifications ──────────────────────────────────────────────────────

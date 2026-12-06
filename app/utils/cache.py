@@ -132,6 +132,9 @@ api_cache = CacheProxy("api", ttl=120, max_entries=100)                # REST GE
 landing_cache = CacheProxy("landing", ttl=600, max_entries=10)         # public landing stats (10 min)
 monitoring_cache = CacheProxy("monitoring", ttl=60, max_entries=10)    # monitoring DB stats (1 min)
 eoq_cache = CacheProxy("eoq", ttl=600, max_entries=16)                 # EOQ table (10 min)
+replenishment_dashboard_cache = CacheProxy("replenishment_dashboard", ttl=300, max_entries=16)  # Dashboard (5 min)
+replenishment_alerts_cache = CacheProxy("replenishment_alerts", ttl=180, max_entries=32)     # Alerts (3 min)
+users_cache = CacheProxy("users", ttl=300, max_entries=1000)          # User lookup cache (5 min)
 
 
 # DB-014: busts are intentionally broad (whole-cache invalidates) —
@@ -149,6 +152,7 @@ def cache_bust_products() -> int:
     n += global_cache.invalidate("")          # reorder_count changes with stock
     n += api_cache.invalidate("product")      # matches "products:..." and "product:<id>"
     n += landing_cache.invalidate("")
+    n += cache_bust_replenishment()
     return n
 
 
@@ -168,6 +172,7 @@ def cache_bust_movements() -> int:
     n += global_cache.invalidate("")          # reorder_count changes with stock
     n += api_cache.invalidate("movements")
     n += eoq_cache.invalidate("")             # stock changes affect EOQ
+    n += cache_bust_replenishment()
     # DON'T bust: landing_cache, suppliers_cache
     return n
 
@@ -181,6 +186,14 @@ def cache_bust_purchase_orders() -> int:
     n += eoq_cache.invalidate("")              # stock changes affect EOQ
     # Also bust the board key used by purchase_orders() route
     n += api_cache.invalidate("purchase_orders:board")
+    n += cache_bust_replenishment()
+    return n
+
+
+def cache_bust_replenishment() -> int:
+    """Bust the replenishment caches; callers already bust shared caches."""
+    n = replenishment_dashboard_cache.invalidate("")
+    n += replenishment_alerts_cache.invalidate("")
     return n
 
 
@@ -191,9 +204,27 @@ def cache_bust_settings() -> int:
 def cache_bust_all() -> int:
     n = 0
     for c in (products_cache, suppliers_cache, dashboard_cache, reports_cache,
-              global_cache, api_cache, landing_cache, monitoring_cache, eoq_cache):
+              global_cache, api_cache, landing_cache, monitoring_cache, eoq_cache,
+              replenishment_dashboard_cache, replenishment_alerts_cache,
+              users_cache):
         n += c.invalidate("")
     return n
+
+
+# User cache helpers
+def get_user_cached(username: str) -> dict | None:
+    """Get cached user data."""
+    return users_cache.get(f"user:{username.lower()}")
+
+
+def set_user_cached(username: str, user_data: dict) -> None:
+    """Cache user data."""
+    users_cache.set(f"user:{username.lower()}", user_data)
+
+
+def invalidate_user_cache(username: str) -> None:
+    """Invalidate user cache."""
+    users_cache.invalidate(f"user:{username.lower()}")
 
 
 def make_key(**kwargs) -> str:

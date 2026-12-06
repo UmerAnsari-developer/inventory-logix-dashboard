@@ -1,0 +1,146 @@
+<!-- Shared draft-PO modal + script for the replenishment pages. -->
+<div class="modal" id="draft-po-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="draft-po-title">
+    <div class="modal-overlay"></div>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="draft-po-title">Create Draft PO</h3>
+            <button type="button" class="modal-close" onclick="closeDraftPOModal()" aria-label="Close">&times;</button>
+        </div>
+        <form id="draft-po-form" action="{{ url_for('ui.create_draft_po_from_replenishment') }}" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="product_id" id="modal-product-id">
+
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="modal-product-name">Product</label>
+                    <input type="text" id="modal-product-name" readonly class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="modal-quantity">Quantity *</label>
+                    <input type="number" name="quantity" id="modal-quantity" min="1" required class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="modal-notes">Notes</label>
+                    <textarea name="notes" id="modal-notes" rows="3" class="form-control">Replenishment order</textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeDraftPOModal()">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create Draft PO</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script nonce="{{ csp_nonce }}">
+(function () {
+    var modal = document.getElementById('draft-po-modal');
+    if (!modal) return;
+
+    var form = document.getElementById('draft-po-form');
+    var productNameEl = document.getElementById('modal-product-name');
+    var quantityInput = document.getElementById('modal-quantity');
+    var submitBtn = form.querySelector('button[type="submit"]');
+
+    function csrfToken() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.content : '';
+    }
+
+    function openDraftPOModal(productId, productName, suggestedQty) {
+        document.getElementById('modal-product-id').value = productId;
+        productNameEl.value = productName;
+        quantityInput.value = suggestedQty;
+        modal.style.display = 'block';
+        document.body.style.overflow = 'hidden';
+        quantityInput.focus();
+    }
+
+    function closeDraftPOModal() {
+        modal.style.display = 'none';
+        document.body.style.overflow = '';
+    }
+
+    modal.querySelector('.modal-overlay').addEventListener('click', closeDraftPOModal);
+    modal.querySelector('.modal-close').addEventListener('click', closeDraftPOModal);
+
+    document.querySelectorAll('.create-draft-po-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            openDraftPOModal(this.dataset.productId, this.dataset.productName, this.dataset.suggestedQty);
+        });
+    });
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && modal.style.display === 'block') {
+            closeDraftPOModal();
+        }
+    });
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        submitBtn.disabled = true;
+        fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'X-CSRFToken': csrfToken()
+            }
+        })
+            .then(function (r) {
+                return r.json().then(function (data) { return { ok: r.ok, data: data }; });
+            })
+            .then(function (res) {
+                if (!res.ok || !res.data.success) {
+                    throw new Error((res.data.error && res.data.error.message) || 'Failed to create draft PO');
+                }
+                alert('Draft PO created successfully! PO #' + res.data.data.po_id);
+                closeDraftPOModal();
+                location.reload();
+            })
+            .catch(function (err) {
+                alert('Error: ' + err.message);
+            })
+            .finally(function () {
+                submitBtn.disabled = false;
+            });
+    });
+
+    window.openDraftPOModal = openDraftPOModal;
+    window.closeDraftPOModal = closeDraftPOModal;
+    window.createAllDraftPOs = async function () {
+        var buttons = Array.from(document.querySelectorAll('.create-draft-po-btn'));
+        if (!buttons.length) return;
+        if (!confirm('Create draft POs for all products on this page?')) return;
+
+        var created = 0;
+        var failed = 0;
+        for (var i = 0; i < buttons.length; i++) {
+            var btn = buttons[i];
+            btn.disabled = true;
+            try {
+                var response = await fetch('{{ url_for("ui.create_draft_po_from_replenishment") }}', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRFToken': csrfToken()
+                    },
+                    body: new URLSearchParams({
+                        product_id: btn.dataset.productId,
+                        quantity: btn.dataset.suggestedQty,
+                        notes: 'Bulk replenishment order',
+                        csrf_token: csrfToken()
+                    })
+                });
+                var data = await response.json();
+                if (response.ok && data.success) created++; else failed++;
+            } catch (err) {
+                failed++;
+            }
+        }
+        alert('Bulk complete: ' + created + ' created, ' + failed + ' failed');
+        location.reload();
+    };
+})();
+</script>

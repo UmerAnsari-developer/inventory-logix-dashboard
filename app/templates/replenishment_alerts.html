@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Reorder Alerts - InventoryLogix{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Reorder Alerts</h1>
+    <p class="page-subtitle">Products needing replenishment based on current stock and reorder points</p>
+</div>
+
+<!-- Filters -->
+<div class="filter-bar">
+    <form method="GET" class="filter-form">
+        <div class="filter-group">
+            <label for="warehouse">Warehouse</label>
+            <select name="warehouse" id="warehouse">
+                <option value="">All Warehouses</option>
+                {% for w in warehouses %}
+                <option value="{{ w }}" {% if warehouse == w %}selected{% endif %}>{{ w }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label for="category">Category</label>
+            <select name="category" id="category">
+                <option value="">All Categories</option>
+                {% for c in categories %}
+                <option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label for="status">Stock Status</label>
+            <select name="status" id="status">
+                <option value="">All Status</option>
+                <option value="critical" {% if status == 'critical' %}selected{% endif %}>Critical</option>
+                <option value="warning" {% if status == 'warning' %}selected{% endif %}>Warning</option>
+                <option value="good" {% if status == 'good' %}selected{% endif %}>Good</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Filter</button>
+        <a href="{{ url_for('ui.replenishment_alerts') }}" class="btn btn-secondary">Clear</a>
+    </form>
+</div>
+
+<!-- Actions -->
+<div class="actions-bar">
+    <a href="{{ url_for('ui.replenishment_dashboard') }}" class="btn btn-secondary">Dashboard</a>
+    <button type="button" class="btn btn-primary" onclick="createAllDraftPOs()">Create All Draft POs</button>
+    <a href="{{ url_for('ui.replenishment_alerts', format='csv') }}" class="btn btn-secondary">Export CSV</a>
+</div>
+
+<!-- Alerts Table -->
+<div class="table-container">
+    <table class="data-table" id="alerts-table">
+        <thead>
+            <tr>
+                <th scope="col">SKU</th>
+                <th scope="col">Name</th>
+                <th scope="col">Category</th>
+                <th scope="col">Warehouse</th>
+                <th scope="col">Current Stock</th>
+                <th scope="col">Reorder Point</th>
+                <th scope="col">On Order</th>
+                <th scope="col">Deficit</th>
+                <th scope="col">Suggested Qty</th>
+                <th scope="col">EOQ</th>
+                <th scope="col">Supplier</th>
+                <th scope="col">Lead Days</th>
+                <th scope="col">Days Cover</th>
+                <th scope="col">Status</th>
+                <th scope="col">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for product in products %}
+            <tr class="status-{{ product.status }}">
+                <td><a href="{{ url_for('ui.replenishment_product_detail', product_id=product.id) }}">{{ product.sku }}</a></td>
+                <td>{{ product.name }}</td>
+                <td>{{ product.category or '-' }}</td>
+                <td>{{ product.warehouse }}</td>
+                <td class="text-right">{{ product.current_stock }}</td>
+                <td class="text-right">{{ product.reorder_point }}</td>
+                <td class="text-right">{{ product.on_order }}</td>
+                <td class="text-right deficit">{{ product.deficit }}</td>
+                <td class="text-right suggested">{{ product.suggested_qty }}</td>
+                <td class="text-right">{{ product.eoq }}</td>
+                <td>{{ product.supplier_name or '-' }}</td>
+                <td class="text-right">{{ product.supplier_lead_days or '-' }}</td>
+                <td class="text-right">{{ product.days_cover if product.days_cover is not none else '-' }}</td>
+                <td><span class="status-badge status-{{ product.status }}">{{ product.status_label }}</span></td>
+                <td class="actions">
+                    <button type="button" 
+                            class="btn btn-sm btn-primary create-draft-po-btn"
+                            data-product-id="{{ product.id }}"
+                            data-suggested-qty="{{ product.suggested_qty }}"
+                            data-product-name="{{ product.name }}">
+                        Create Draft PO
+                    </button>
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="15" class="text-center">No products needing reorder</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Pagination -->
+{% if total > per_page %}
+<div class="pagination">
+    <div class="pagination-info">
+        Showing {{ ((page - 1) * per_page) + 1 }} to {{ [page * per_page, total] | min }} of {{ total }} products
+    </div>
+    <nav class="pagination-nav">
+        {% if page > 1 %}
+            <a href="{{ url_for('ui.replenishment_alerts', page=page-1, per_page=per_page, warehouse=warehouse, category=category, status=status) }}" class="btn btn-sm">&laquo; Previous</a>
+        {% endif %}
+        <span class="page-info">Page {{ page }} of {{ total_pages }}</span>
+        {% if page < total_pages %}
+            <a href="{{ url_for('ui.replenishment_alerts', page=page+1, per_page=per_page, warehouse=warehouse, category=category, status=status) }}" class="btn btn-sm">Next &raquo;</a>
+        {% endif %}
+    </nav>
+</div>
+{% endif %}
+
+<!-- Modal for Create Draft PO -->
+{% include "_replenishment_po_modal.html" %}
+
+{% endblock %}
+

@@ -17,7 +17,10 @@ class UserRepository:
                 "SELECT sp_user_create(%s, %s, %s, %s)",
                 (username, email, generate_password_hash(password), role),
             )
-            return cur.fetchone()["sp_user_create"]
+            new_id = cur.fetchone()["sp_user_create"]
+        from ..utils.cache import users_cache
+        users_cache.invalidate("movement_filter")
+        return new_id
 
     @staticmethod
     def find_by_username(username: str) -> UserProxy | None:
@@ -37,6 +40,26 @@ class UserRepository:
     def find_by_id(user_id: int) -> UserProxy | None:
         with get_cursor() as cur:
             cur.execute("SELECT * FROM sp_user_find_by_id(%s)", (user_id,))
+            row = cur.fetchone()
+        return UserProxy(row) if row else None
+
+    @staticmethod
+    def find_by_id_with_session(user_id: int, token: str) -> UserProxy | None:
+        """User row plus live-session flag in one round trip (per-request auth)."""
+        with get_cursor() as cur:
+            cur.execute(
+                """
+                SELECT u.*, EXISTS(
+                    SELECT 1 FROM user_sessions s
+                    WHERE s.user_id = u.id
+                      AND s.session_token = %s
+                      AND s.is_active
+                ) AS session_active
+                FROM users u
+                WHERE u.id = %s AND u.deleted_at IS NULL
+                """,
+                (token, user_id),
+            )
             row = cur.fetchone()
         return UserProxy(row) if row else None
 
@@ -73,7 +96,13 @@ class UserRepository:
     def set_active(user_id: int, active: bool) -> None:
         """Enable or disable a user account."""
         with get_cursor(commit=True) as cur:
+            cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+            row = cur.fetchone()
             cur.execute("SELECT sp_user_set_active(%s, %s)", (user_id, active))
+        if row:
+            # Reactivation must be able to log in before the 5-min TTL expires.
+            from ..utils.cache import invalidate_user_cache
+            invalidate_user_cache(row["username"])
 
     @staticmethod
     def change_role(user_id: int, role: str) -> None:
@@ -84,10 +113,16 @@ class UserRepository:
     @staticmethod
     def set_password(user_id: int, password: str) -> None:
         with get_cursor(commit=True) as cur:
+            cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+            row = cur.fetchone()
             cur.execute(
                 "SELECT sp_user_set_password(%s, %s)",
                 (user_id, generate_password_hash(password)),
             )
+        # Invalidate user cache after password change
+        if row:
+            from ..utils.cache import invalidate_user_cache
+            invalidate_user_cache(row["username"])
 
     @staticmethod
     def create_reset_token(user_id: int, token_hash: str, expires_at) -> None:

@@ -204,9 +204,15 @@ class AuthService:
         """
         from ..database import get_cursor
         from datetime import datetime, timedelta, timezone
+        from ..utils.cache import get_user_cached, set_user_cached, invalidate_user_cache
         
-        # Get user first for uid (needed for in-memory lock)
-        user = UserRepository.find_by_username(username)
+        # Get user first for uid (needed for in-memory lock) - check cache first
+        user = get_user_cached(username)
+        if not user:
+            user = UserRepository.find_by_username(username)
+            if user:
+                set_user_cached(username, user)
+        
         if not user or not user.get("is_active"):
             raise AuthError("Invalid username or password.")
         if not user.get("password_hash"):

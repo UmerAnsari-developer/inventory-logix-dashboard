@@ -77,6 +77,17 @@ def calculate_reorder_point(avg_daily_demand: float, lead_days: int, safety_stoc
     return avg_daily_demand * lead_days + safety_stock
 
 
+def days_of_cover(stock, annual_demand) -> float | None:
+    """Days of stock left at the annual demand rate; None if demand unknown."""
+    try:
+        rate = float(annual_demand or 0)
+        if rate <= 0:
+            return None
+        return round(float(stock or 0) * 365.0 / rate, 1)
+    except (TypeError, ValueError):
+        return None
+
+
 def stock_status(stock: int, reorder_point: int,
                  low_pct: float = 20.0, critical_pct: float = 10.0) -> tuple[str, str]:
     """Classify stock health using configurable severity thresholds.
