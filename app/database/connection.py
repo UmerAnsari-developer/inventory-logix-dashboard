@@ -28,8 +28,11 @@ LOGGER = logging.getLogger(__name__)
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 PROCEDURES_PATH = Path(__file__).with_name("procedures.sql")
 WAREHOUSE_PATH = Path(__file__).with_name("warehouse.sql")
+OPTIMIZATIONS_PATH = Path(__file__).with_name("optimizations.sql")
 ETL_PROCEDURES_PATH = Path(__file__).with_name("etl_procedures.sql")
 TRIGGERS_PATH = Path(__file__).with_name("triggers.sql")
+AUTH_PENDING_PATH = Path(__file__).with_name("auth_pending_table.sql")
+AUTH_LOGIN_PATH = Path(__file__).with_name("auth_login.sql")
 
 # Connection pool configuration from environment variables with sensible defaults
 _POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", "20"))
@@ -460,15 +463,8 @@ def close_connection(_exc=None):
                 pass
 
 
-def init_schema() -> None:
-    """Apply schema.sql, procedures.sql, warehouse.sql, etl_procedures.sql, triggers.sql."""
-    sql_files = [
-        ("schema", SCHEMA_PATH),
-        ("procedures", PROCEDURES_PATH),
-        ("warehouse", WAREHOUSE_PATH),
-        ("etl_procedures", ETL_PROCEDURES_PATH),
-        ("triggers", TRIGGERS_PATH),
-    ]
+def _apply_sql_files(sql_files) -> None:
+    """Execute each existing (name, path) SQL file on one connection, then commit."""
     params = current_app.config["psycopg2_params"]()
     conn = _make_conn(params)
     try:
@@ -479,9 +475,24 @@ def init_schema() -> None:
                     cur.execute(sql_text)
                     LOGGER.info("Applied %s.sql", name)
         conn.commit()
-        LOGGER.info("Database schema initialised (all files).")
     finally:
         conn.close()
+
+
+def init_schema() -> None:
+    """Apply schema, procedures, warehouse, optimizations, ETL, triggers, and auth SQL."""
+    sql_files = [
+        ("schema", SCHEMA_PATH),
+        ("procedures", PROCEDURES_PATH),
+        ("warehouse", WAREHOUSE_PATH),
+        ("optimizations", OPTIMIZATIONS_PATH),
+        ("etl_procedures", ETL_PROCEDURES_PATH),
+        ("triggers", TRIGGERS_PATH),
+        ("auth_pending", AUTH_PENDING_PATH),
+        ("auth_login", AUTH_LOGIN_PATH),
+    ]
+    _apply_sql_files(sql_files)
+    LOGGER.info("Database schema initialised (all files).")
 
 
 def seed_database(force: bool = False) -> None:
@@ -546,6 +557,14 @@ def bootstrap_database() -> None:
         if _BOOTSTRAPPED:
             return
         if _schema_exists():
+            # Repair auth SQL + optimizations + ETL procedures on already-provisioned
+            # installs: these objects were added after the original schema.
+            _apply_sql_files(
+                [("auth_pending", AUTH_PENDING_PATH),
+                 ("auth_login", AUTH_LOGIN_PATH),
+                 ("optimizations", OPTIMIZATIONS_PATH),
+                 ("etl_procedures", ETL_PROCEDURES_PATH)]
+            )
             _BOOTSTRAPPED = True
             return
         init_schema()

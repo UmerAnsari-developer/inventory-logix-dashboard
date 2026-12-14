@@ -191,7 +191,7 @@ python run.py
 # open http://localhost:5000
 ```
 
-Schema is applied and seeded automatically on first run. Demo credentials:
+Schema (including the auth tables/functions) is applied and seeded automatically on first run; existing databases get the auth objects repaired once per process at startup. Demo credentials:
 
 | User    | Password    | Role    |
 |---------|-------------|---------|
@@ -209,7 +209,7 @@ Schema is applied and seeded automatically on first run. Demo credentials:
 1. Push to GitHub.
 2. Render dashboard → **New + → Blueprint** → pick repo → **Apply**.
 3. Render creates a PostgreSQL database + web service automatically.
-4. First boot applies schema + seeds demo data.
+4. First boot applies schema + auth SQL + seeds demo data.
 
 `autoDeploy: true` redeploys on every push to `main`.
 
@@ -237,7 +237,7 @@ Schema is applied and seeded automatically on first run. Demo credentials:
 | EOQ calculator | Per-product table query every load | Cached (`eoq_table`) |
 | ETL rebuild | Synchronous (10-60s block) | Non-blocking thread |
 | DB connections | `SELECT 1` ping per request | Lazy health-check + stale-connection retry |
-| Bootstrap | Full schema init on every first boot | Skipped when schema exists (1 `SELECT`) |
+| Bootstrap | Full schema init on every first boot | Skipped when schema exists (1 `SELECT`); auth SQL is re-applied once per process |
 
 ---
 

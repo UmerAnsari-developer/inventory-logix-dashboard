@@ -224,8 +224,8 @@ def _build_dims(cur, summary: dict, product_range: tuple[date, date]) -> None:
     # Publish dim maps back onto the cursor-friendly namespace for fact build.
     cur.execute("SELECT warehouse_name, warehouse_key FROM dim_warehouse")
     _wh = {r["warehouse_name"]: r["warehouse_key"] for r in cur.fetchall()}
-    cur.execute("SELECT sku, product_key FROM dim_product")
-    _pk = {r["sku"]: r["product_key"] for r in cur.fetchall()}
+    cur.execute("SELECT p.id, dp.product_key FROM products p JOIN dim_product dp ON dp.sku = p.sku")
+    _pk = {r["id"]: r["product_key"] for r in cur.fetchall()}
     cur._etl_warehouse_keys = _wh
     cur._etl_product_keys = _pk
 
@@ -287,8 +287,7 @@ def _build_inventory_facts(cur, end_day: date, start_day: date | None = None) ->
     # Build the warehouse/product key lookup arrays for SQL
     wh_names = list(wh_keys.keys())
     wh_ids = [wh_keys[n] for n in wh_names]
-    prod_skus = list(prod_keys.keys())
-    prod_ids = [prod_keys[s] for s in prod_skus]
+    prod_ids = list(prod_keys)
     cur.execute(
         """
         WITH daily_net AS (
@@ -711,13 +710,6 @@ def run_etl(force: bool = False) -> dict:
             except Exception as e:
                 summary["warehouse_etl_ok"] = False  # F6
                 LOGGER.error("Warehouse ETL failed (non-fatal): %s", _safe_error(e))
-
-            # Refresh reports materialized view for fast report queries
-            try:
-                cur.execute("SELECT sp_refresh_reports_mv()")
-                LOGGER.info("Reports materialized view refreshed")
-            except Exception as e:
-                LOGGER.warning("Failed to refresh reports MV (non-fatal): %s", _safe_error(e))
 
             # Release advisory lock before returning connection to pool
             # (advisory locks are session-level and persist across pooled connections)

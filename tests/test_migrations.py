@@ -80,7 +80,7 @@ class TestSoftDeleteMigration:
     def test_repositories_filter_deleted(self, app, admin_user_id):
         """Test that repositories filter out soft-deleted records."""
         with app.app_context():
-            from app.repositories import SystemBackupRepository, SystemConfigRepository, ScheduledAuditReportRepository
+            from app.repositories import SystemBackupRepository, ScheduledAuditReportRepository
             
             with get_cursor(commit=True) as cur:
                 # Insert a soft-deleted record

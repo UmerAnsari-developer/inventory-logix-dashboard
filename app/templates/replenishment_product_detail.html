@@ -3,85 +3,81 @@
 {% block title %}{{ product.sku }} - Replenishment - InventoryLogix{% endblock %}
 
 {% block content %}
-<div class="page-header">
-    <h1>{{ product.sku }} — {{ product.name }}</h1>
-    <p class="page-subtitle">
+<section>
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">Replenishment</div>
+      <h1>{{ product.sku }} — {{ product.name }}</h1>
+      <p class="heading-note">
         {{ product.category or 'Uncategorised' }} · {{ product.warehouse or 'No warehouse' }}
-    </p>
-</div>
-
-<div class="dashboard-grid">
-    <div class="card stat-card">
-        <div class="card-content">
-            <h3>Current Stock</h3>
-            <p class="stat-value">{{ product.current_stock }}</p>
-        </div>
+      </p>
     </div>
-    <div class="card stat-card">
-        <div class="card-content">
-            <h3>Reorder Point</h3>
-            <p class="stat-value">{{ product.reorder_point }}</p>
-        </div>
-    </div>
-    <div class="card stat-card">
-        <div class="card-content">
-            <h3>On Order</h3>
-            <p class="stat-value">{{ product.on_order or 0 }}</p>
-        </div>
-    </div>
-    <div class="card stat-card {{ 'critical' if replenishment else '' }}">
-        <div class="card-content">
-            <h3>Deficit</h3>
-            <p class="stat-value">{{ replenishment.deficit if replenishment else 0 }}</p>
-        </div>
-    </div>
-</div>
-
-<div class="table-container">
-    <table class="data-table">
-        <tbody>
-            <tr>
-                <th scope="row">Status</th>
-                <td><span class="status-badge status-{{ product.status }}">{{ product.status_label }}</span></td>
-            </tr>
-            <tr>
-                <th scope="row">Suggested Order Quantity</th>
-                <td>{{ replenishment.suggested_qty if replenishment else '—' }}</td>
-            </tr>
-            <tr>
-                <th scope="row">Economic Order Quantity</th>
-                <td>{{ replenishment.eoq if replenishment else (product.eoq or '—') }}</td>
-            </tr>
-            <tr>
-                <th scope="row">Days of Cover</th>
-                <td>{{ days_cover if days_cover is not none else '—' }}</td>
-            </tr>
-            <tr>
-                <th scope="row">Supplier</th>
-                <td>{{ supplier.name if supplier else 'Not assigned' }}</td>
-            </tr>
-            <tr>
-                <th scope="row">Supplier Lead Days</th>
-                <td>{{ supplier.lead_days if supplier and supplier.lead_days is not none else '—' }}</td>
-            </tr>
-            <tr>
-                <th scope="row">Unit Price</th>
-                <td>{{ format_money(product.unit_price) }}</td>
-            </tr>
-        </tbody>
-    </table>
-</div>
-
-<div class="actions-bar">
-    <a href="{{ url_for('ui.replenishment_alerts') }}" class="btn btn-secondary">Back to Reorder Alerts</a>
-    {% if replenishment %}
-    <form action="{{ url_for('ui.create_draft_po_from_replenishment') }}" method="POST" style="display:inline">
+    <div class="page-actions">
+      <a href="{{ url_for('ui.replenishment_alerts') }}" class="btn btn-secondary">Back to Reorder Alerts</a>
+      {% if replenishment %}
+      <form action="{{ url_for('ui.create_draft_po_from_replenishment') }}" method="POST" style="display:inline">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
         <input type="hidden" name="product_id" value="{{ product.id }}" />
         <input type="hidden" name="quantity" value="{{ replenishment.suggested_qty }}" />
         <input type="hidden" name="notes" value="Replenishment order from product detail" />
         <button type="submit" class="btn btn-primary">Create Draft PO</button>
-    </form>
-    {% endif %}
-</div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric-card">
+      <div class="metric-label">Current Stock</div>
+      <div class="metric-value">{{ product.current_stock }}</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Reorder Point</div>
+      <div class="metric-value">{{ product.reorder_point }}</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">On Order</div>
+      <div class="metric-value">{{ product.on_order or 0 }}</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Deficit</div>
+      <div class="metric-value">{{ replenishment.deficit if replenishment else 0 }}</div>
+    </div>
+  </div>
+
+  <div class="table-scroll" role="region" aria-label="Replenishment details for {{ product.sku }}" tabindex="0">
+    <table>
+      <tbody>
+        <tr>
+          <th scope="row">Status</th>
+          <td><span class="status-badge status-{{ product.status }}">{{ product.status_label }}</span></td>
+        </tr>
+        <tr>
+          <th scope="row">Suggested Order Quantity</th>
+          <td>{{ replenishment.suggested_qty if replenishment else '—' }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Economic Order Quantity</th>
+          <td>{{ replenishment.eoq if replenishment else (product.eoq or '—') }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Days of Cover</th>
+          <td>{{ days_cover if days_cover is not none else '—' }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Supplier</th>
+          <td>{{ supplier.name if supplier else 'Not assigned' }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Supplier Lead Days</th>
+          <td>{{ supplier.lead_days if supplier and supplier.lead_days is not none else '—' }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Unit Price</th>
+          <td>{{ format_money(product.unit_price) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}

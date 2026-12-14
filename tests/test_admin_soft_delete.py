@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from unittest.mock import patch, MagicMock
 
-from app.repositories import SystemBackupRepository, SystemConfigRepository, ScheduledAuditReportRepository
+from app.repositories import SystemBackupRepository, ScheduledAuditReportRepository
 from app.database import get_cursor
 from app.repositories import UserRepository
 
@@ -65,30 +65,6 @@ class TestAdminSoftDelete:
                 row = cur.fetchone()
                 assert row is not None
                 assert row["deleted_at"] is not None
-
-    def test_system_config_soft_delete(self, app, admin_user_id):
-        """Test soft delete for system_config_overrides."""
-        with app.app_context():
-            # Create config
-            with get_cursor(commit=True) as cur:
-                cur.execute("""
-                    INSERT INTO system_config_overrides (key, value, description, is_sensitive, updated_by)
-                    VALUES (%s, %s, %s, %s, %s)
-                    RETURNING id
-                """, ("TEST_CONFIG_1", "value1", "Test config", False, admin_user_id))
-                config_id = cur.fetchone()["id"]
-            
-            # Soft delete
-            SystemConfigRepository.delete_by_id(config_id)
-            
-            # Should not appear in list
-            configs = SystemConfigRepository.list_all()
-            config_keys = [c["key"] for c in configs]
-            assert "TEST_CONFIG_1" not in config_keys
-            
-            # get_by_id should return None
-            config = SystemConfigRepository.get_by_id(config_id)
-            assert config is None
 
     def test_scheduled_audit_report_soft_delete(self, app, admin_user_id):
         """Test soft delete for scheduled_audit_reports."""

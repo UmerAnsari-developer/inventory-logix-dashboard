@@ -1,16 +1,15 @@
 <!-- Shared draft-PO modal + script for the replenishment pages. -->
-<div class="modal" id="draft-po-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="draft-po-title">
-    <div class="modal-overlay"></div>
-    <div class="modal-content">
+<div class="modal-backdrop modal--form" id="draft-po-modal" role="dialog" aria-modal="true" aria-labelledby="draft-po-title">
+    <div class="modal">
         <div class="modal-header">
-            <h3 id="draft-po-title">Create Draft PO</h3>
+            <h3 class="modal-title" id="draft-po-title">Create Draft PO</h3>
             <button type="button" class="modal-close" onclick="closeDraftPOModal()" aria-label="Close">&times;</button>
         </div>
-        <form id="draft-po-form" action="{{ url_for('ui.create_draft_po_from_replenishment') }}" method="POST">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-            <input type="hidden" name="product_id" id="modal-product-id">
+        <div class="modal-body">
+            <form id="draft-po-form" action="{{ url_for('ui.create_draft_po_from_replenishment') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+                <input type="hidden" name="product_id" id="modal-product-id">
 
-            <div class="modal-body">
                 <div class="form-group">
                     <label for="modal-product-name">Product</label>
                     <input type="text" id="modal-product-name" readonly class="form-control">
@@ -23,12 +22,13 @@
                     <label for="modal-notes">Notes</label>
                     <textarea name="notes" id="modal-notes" rows="3" class="form-control">Replenishment order</textarea>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" onclick="closeDraftPOModal()">Cancel</button>
-                <button type="submit" class="btn btn-primary">Create Draft PO</button>
-            </div>
-        </form>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeDraftPOModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Draft PO</button>
+                </div>
+            </form>
+        </div>
     </div>
 </div>
 
@@ -47,33 +47,23 @@
         return meta ? meta.content : '';
     }
 
-    function openDraftPOModal(productId, productName, suggestedQty) {
+    function openDraftPOModal(productId, productName, suggestedQty, trigger) {
         document.getElementById('modal-product-id').value = productId;
         productNameEl.value = productName;
         quantityInput.value = suggestedQty;
-        modal.style.display = 'block';
-        document.body.style.overflow = 'hidden';
+        // Reuse the shared modal helper (main.js) for open/close/focus/ESC.
+        window.StockflowModal.open(modal, trigger);
         quantityInput.focus();
     }
 
     function closeDraftPOModal() {
-        modal.style.display = 'none';
-        document.body.style.overflow = '';
+        window.StockflowModal.close(modal);
     }
-
-    modal.querySelector('.modal-overlay').addEventListener('click', closeDraftPOModal);
-    modal.querySelector('.modal-close').addEventListener('click', closeDraftPOModal);
 
     document.querySelectorAll('.create-draft-po-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
-            openDraftPOModal(this.dataset.productId, this.dataset.productName, this.dataset.suggestedQty);
+            openDraftPOModal(this.dataset.productId, this.dataset.productName, this.dataset.suggestedQty, this);
         });
-    });
-
-    document.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape' && modal.style.display === 'block') {
-            closeDraftPOModal();
-        }
     });
 
     form.addEventListener('submit', function (e) {

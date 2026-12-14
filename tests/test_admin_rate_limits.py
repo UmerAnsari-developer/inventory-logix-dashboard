@@ -115,45 +115,6 @@ class TestAdminRateLimits:
         else:
             pytest.fail("User management change role endpoint not rate limited")
 
-    def test_system_config_create_rate_limited(self, auth_client):
-        """System config create endpoint should be rate limited."""
-        for i in range(35):
-            response = auth_client.post(
-                "/admin/system_config/create",
-                data={"key": f"test_key_{i}", "value": "test", "csrf_token": "test"},
-                follow_redirects=True
-            )
-            if response.status_code == 429:
-                break
-        else:
-            pytest.fail("System config create endpoint not rate limited")
-
-    def test_system_config_edit_rate_limited(self, auth_client):
-        """System config edit endpoint should be rate limited."""
-        for i in range(35):
-            response = auth_client.post(
-                "/admin/system_config/edit/test_key",
-                data={"value": "test", "csrf_token": "test"},
-                follow_redirects=True
-            )
-            if response.status_code == 429:
-                break
-        else:
-            pytest.fail("System config edit endpoint not rate limited")
-
-    def test_system_config_delete_rate_limited(self, auth_client):
-        """System config delete endpoint should be rate limited."""
-        for i in range(35):
-            response = auth_client.post(
-                "/admin/system_config/delete/test_key",
-                data={"csrf_token": "test"},
-                follow_redirects=True
-            )
-            if response.status_code == 429:
-                break
-        else:
-            pytest.fail("System config delete endpoint not rate limited")
-
     def test_audit_report_create_rate_limited(self, auth_client):
         """Audit report create endpoint should be rate limited."""
         import time

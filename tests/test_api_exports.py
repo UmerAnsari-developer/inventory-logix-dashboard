@@ -1,4 +1,4 @@
-"""API CSV exports must stream with the request context (both /api and /api/v1)."""
+"""API CSV exports must stream with the request context (/api canonical)."""
 from __future__ import annotations
 
 import pytest
@@ -11,10 +11,9 @@ EXPORT_ROUTES = [
 ]
 
 
-@pytest.mark.parametrize("prefix", ["/api", "/api/v1"])
 @pytest.mark.parametrize("path,header", EXPORT_ROUTES)
-def test_api_export_streams_csv(auth_client, prefix, path, header):
-    response = auth_client.get(prefix + path, buffered=False)
+def test_api_export_streams_csv(auth_client, path, header):
+    response = auth_client.get("/api" + path, buffered=False)
 
     assert response.status_code == 200
     assert response.mimetype == "text/csv"

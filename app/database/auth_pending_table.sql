@@ -1,3 +1,6 @@
+-- pgcrypto provides gen_random_uuid()/gen_random_bytes() used here and in auth_login.sql
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- Pending auth table for 2-round-trip authentication
 CREATE TABLE IF NOT EXISTS auth_pending (
     nonce           UUID PRIMARY KEY DEFAULT gen_random_uuid(),

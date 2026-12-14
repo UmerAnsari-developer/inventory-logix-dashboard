@@ -11,6 +11,9 @@
     <div class="eyebrow">Operations</div>
     <h1>Dashboard Overview</h1>
   </div>
+  {% if request.referrer and 'replenishment/alerts' in request.referrer %}
+  <a href="{{ request.referrer }}" class="btn btn-secondary" style="margin-top: 8px;">← Back to Reorder Alerts</a>
+  {% endif %}
 </div>
 
 <section class="metric-grid">

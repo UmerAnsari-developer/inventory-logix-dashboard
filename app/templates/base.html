@@ -41,9 +41,9 @@
     })();
   </script>
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=da2948c4" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-features.css') }}?v=42b4e60c" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=234b4639" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=d2fb31ac" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-features.css') }}?v=b40fe920" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=7ff89f72" />
   <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}?v=ddb8b099" defer></script>
   <script src="{{ url_for('static', filename='js/vendor/chartjs-plugin-datalabels.min.js') }}?v=f3adb031"
     defer></script>
@@ -156,24 +156,6 @@
               </a>
             </div>
           </div>
-          <div class="nav-drop">
-            <button type="button" class="nav-drop-btn" aria-haspopup="true" aria-expanded="false">
-              <span class="nav-drop-label">Reporting</span><span class="nav-drop-caret"
-                aria-hidden="true">&#9662;</span>
-            </button>
-            <div class="nav-drop-menu">
-              <a href="{{ url_for('reports_workflow.submit_report') }}"
-                class="menu-item {{ 'active' if active_page == 'submit_report' else '' }}">
-                <span class="nav-text">Submit Report</span>
-              </a>
-              {% if current_user.get('job_role') in ['inventory_director', 'vp_operations', 'procurement_manager', 'warehouse_manager'] or current_user.role == 'admin' %}
-              <a href="{{ url_for('reports_workflow.my_team') }}"
-                class="menu-item {{ 'active' if active_page == 'my_team' else '' }}">
-                <span class="nav-text">My Team</span>
-              </a>
-              {% endif %}
-            </div>
-          </div>
           {% if current_user.role in ['admin', 'manager'] %}
           <div class="nav-drop">
             <button type="button" class="nav-drop-btn" aria-haspopup="true" aria-expanded="false">
@@ -189,12 +171,6 @@
               <a href="{{ url_for('admin_backup.index') }}"
                 class="menu-item {{ 'active' if active_page == 'backup' else '' }}">
                 <span class="nav-text">Backup & Restore</span>
-              </a>
-              {% endif %}
-              {% if current_user.role == 'admin' %}
-              <a href="{{ url_for('admin_system_config.index') }}"
-                class="menu-item {{ 'active' if active_page == 'system_config' else '' }}">
-                <span class="nav-text">System Config</span>
               </a>
               {% endif %}
               <a href="{{ url_for('admin_user_activity_analytics.index') }}"
@@ -292,13 +268,13 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 
-  <script defer src="{{ url_for('static', filename='js/main.js') }}?v=39d2264b"></script>
+  <script defer src="{{ url_for('static', filename='js/main.js') }}?v=01ee7146"></script>
   <script defer src="{{ url_for('static', filename='js/ai-features.js') }}?v=6e568d02"></script>
   <script defer src="{{ url_for('static', filename='js/http-client.js') }}?v=0a957d3f"></script>
   <script defer src="{{ url_for('static', filename='js/session-handler.js') }}?v=1d5a4033"></script>
   <script defer src="{{ url_for('static', filename='js/saas-animations.js') }}?v=1a588d2b"></script>
   {% if not current_user.is_authenticated %}
-  <script type="module" src="{{ url_for('static', filename='js/auth-bg.js') }}?v=1261c4ce"></script>
+  <script type="module" src="{{ url_for('static', filename='js/auth-bg.js') }}?v=62d323eb"></script>
   {% endif %}
   {% if not current_user.is_authenticated %}
   <!-- Theme toggle for auth pages + localStorage sync -->

@@ -17,11 +17,18 @@ def test_etl_full_build_populates_star_schema(app):
         assert result["dim_warehouses"] > 0
         assert result["dim_products"] > 0
         assert result["fact_movements"] > 0
+        assert result["fact_inventory"] > 0
 
         from app.database import get_cursor
         with get_cursor() as cur:
             cur.execute("SELECT COUNT(*) AS c FROM fact_movement_daily")
             assert cur.fetchone()["c"] == result["fact_movements"]
+            cur.execute("SELECT COUNT(*) AS c FROM products")
+            from app.database.etl import INVENTORY_HISTORY_DAYS
+            expected_inventory = cur.fetchone()["c"] * INVENTORY_HISTORY_DAYS
+            assert result["fact_inventory"] == expected_inventory
+            cur.execute("SELECT COUNT(*) AS c FROM fact_inventory_daily")
+            assert cur.fetchone()["c"] == expected_inventory
             state = _etl_state(cur)
             assert "last_movement_id" in state
             assert int(state["last_movement_id"]) > 0

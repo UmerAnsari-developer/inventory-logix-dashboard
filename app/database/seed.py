@@ -94,7 +94,7 @@ def _drain_bucket(idx: int) -> bool:
     never carry an open PO (``on_order`` stays 0) and genuinely appear in the
     reorder queue.
     """
-    return idx % 6 == 0
+    return idx % 5 == 0
 
 
 def _seed_users(cur) -> int:
@@ -113,6 +113,27 @@ def _seed_users(cur) -> int:
             (username, email, generate_password_hash(password), role),
         )
         inserted += 1
+
+    # Add extra test users
+    extra_users = [
+        ("analyst", "analyst@inventorylogix.local", "Analyst@123", "viewer"),
+        ("coordinator", "coordinator@inventorylogix.local", "Coordinator@123", "viewer"),
+        ("supervisor", "supervisor@inventorylogix.local", "Supervisor@123", "manager"),
+    ]
+    for username, email, password, role in extra_users:
+        cur.execute("SELECT 1 FROM users WHERE username = %s", (username,))
+        if cur.fetchone():
+            continue
+        cur.execute(
+            """
+            INSERT INTO users (username, email, password_hash, role)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT (username) DO NOTHING
+            """,
+            (username, email, generate_password_hash(password), role),
+        )
+        inserted += 1
+
     if inserted:
         LOGGER.info("Seeded %s missing demo users.", inserted)
     else:
@@ -171,7 +192,7 @@ def _product_params(product: dict, supplier_ids: list[int], index: int) -> tuple
 
 def _seed_products(cur, supplier_ids: list[int]) -> int:
     """Insert the real-world DataCo product catalogue across warehouses."""
-    products = get_products()
+    products = get_products(limit=100)
     product_rows = []
     for i, product in enumerate(products):
         params = _product_params(product, supplier_ids, i)
@@ -214,9 +235,8 @@ def _movement_dates(rng: random.Random, today: date, recent_cutoff: date) -> lis
     """
     dates: list[date] = []
     current_year = today.year
-    # Base movement days per year with slight variation for YoY competition
-    # Increased to ~180 days/year (daily-ish) for realistic movement density
-    BASE_DAYS_PER_YEAR = {2024: 180, 2025: 180, 2026: 180}
+    # Keep the full demo ledger in the 20k-30k row range for 100 products.
+    BASE_DAYS_PER_YEAR = {2024: 75, 2025: 75, 2026: 75}
     for year in range(MOVEMENT_START.year, current_year + 1):
         year_start = max(MOVEMENT_START, date(year, 1, 1))
         year_end = min(today, date(year, 12, 31))
@@ -246,6 +266,7 @@ def _movement_dates(rng: random.Random, today: date, recent_cutoff: date) -> lis
     if recent_span > 0:
         for _ in range(rng.randint(4, 6)):
             dates.append(recent_cutoff + timedelta(days=rng.randint(0, recent_span)))
+    dates.extend((MOVEMENT_START, today))
     dates.sort()
     return dates
 
@@ -311,6 +332,11 @@ def _generate_movements(cur) -> int:
                 day = today - timedelta(days=_RNG.randint(0, 2))
                 rows.append(_movement_row(product, "OUT", stock - target_low, day, _RNG))
                 stock = target_low
+        elif stock < rop:
+            # Only the deterministic drain bucket may finish below its ROP.
+            qty = target - stock
+            rows.append(_movement_row(product, "IN", qty, today, _RNG))
+            stock += qty
         cur.execute("UPDATE products SET current_stock=%s WHERE id=%s", (stock, product["id"]))
 
     if rows:
@@ -328,59 +354,86 @@ def _generate_movements(cur) -> int:
 
 
 def _generate_purchase_orders(cur) -> int:
-    """Insert ~25 purchase orders with realistic statuses and dates."""
+    """Insert 87 POs with fixed status counts and matching receipt history."""
     cur.execute("SELECT id FROM suppliers ORDER BY id")
     supplier_ids = [r["id"] for r in cur.fetchall()]
-    cur.execute("SELECT id, unit_price FROM products ORDER BY id")
+    cur.execute("SELECT id, unit_price, warehouse FROM products ORDER BY id")
     products = [dict(r) for r in cur.fetchall()]
-    if not supplier_ids or not products:
+    cur.execute("SELECT id FROM users ORDER BY id LIMIT 1")
+    receiver = cur.fetchone()
+    if not supplier_ids or not products or not receiver:
         return 0
 
     rng = random.Random(7)
-    today = date.today() - timedelta(days=1)  # seed through yesterday
+    today = date.today() - timedelta(days=1)
     span = (today - MOVEMENT_START).days
-    rows: list[tuple] = []
+    statuses = (
+        ["draft"] * 15 + ["approved"] * 18
+        + ["in_transit"] * 16 + ["received"] * 38
+    )
+    rng.shuffle(statuses)
+    open_products = [p for idx, p in enumerate(products) if not _drain_bucket(idx)]
+    open_rows: list[tuple] = []
     po_rows: list[tuple] = []
-    seen: set[str] = set()
-    for i in range(25):
-        product = rng.choice(products)
-        product_idx = products.index(product)
+    receipt_details: dict[str, tuple] = {}
+    for i, status in enumerate(statuses):
+        product_pool = open_products if status in ("approved", "in_transit") else products
+        product = rng.choice(product_pool)
         supplier_id = rng.choice(supplier_ids)
-        created = MOVEMENT_START + timedelta(days=rng.randint(0, span))
-        age_days = (today - created).days
-        if age_days > 120:
-            status = "received"
-        elif age_days > 60:
-            status = rng.choice(["received", "in_transit", "approved"])
-        else:
-            status = rng.choice(["draft", "approved", "in_transit", "cancelled"])
-        if _drain_bucket(product_idx) and status in ("approved", "in_transit"):
-            status = "draft"
+        latest_offset = max(0, span - 45) if status == "received" else span
+        created = MOVEMENT_START + timedelta(days=rng.randint(0, latest_offset))
         po_number = f"PO-{created:%Y%m%d}-{i + 1:04d}"
-        if po_number in seen:
-            continue
-        seen.add(po_number)
         qty = rng.randint(20, 300)
         unit_cost = round(float(product["unit_price"] or 0) * rng.uniform(0.75, 0.95), 2)
         eta = created + timedelta(days=rng.randint(10, 45))
         ts = datetime.combine(created, time.min) + timedelta(hours=rng.randint(8, 18))
-        po_rows.append((po_number, supplier_id, product["id"], qty, unit_cost, status, eta, ts))
+        received_qty = qty if status == "received" else 0
+        po_rows.append((
+            po_number, supplier_id, product["id"], qty, unit_cost, status,
+            received_qty, eta, ts,
+        ))
         if status in ("approved", "in_transit"):
-            rows.append((product["id"], qty))
+            open_rows.append((product["id"], qty))
+        elif status == "received":
+            received_at = datetime.combine(min(today, eta), time.min) + timedelta(
+                hours=rng.randint(8, 18)
+            )
+            receipt_details[po_number] = (
+                qty, received_at, product["warehouse"], f"seed-{po_number}",
+            )
 
-    if po_rows:
+    returned = execute_values(
+        cur,
+        """
+        INSERT INTO purchase_orders (po_number, supplier_id, product_id,
+                                     quantity, unit_cost, status, received_quantity,
+                                     eta_date, created_at)
+        VALUES %s
+        RETURNING id, po_number
+        """,
+        po_rows,
+        fetch=True,
+    )
+    receipt_rows = [
+        (
+            row["id"], *receipt_details[row["po_number"]][:2], receiver["id"],
+            "Seed receipt", *receipt_details[row["po_number"]][2:],
+        )
+        for row in returned
+        if row["po_number"] in receipt_details
+    ]
+    if receipt_rows:
         execute_values(
             cur,
             """
-            INSERT INTO purchase_orders (po_number, supplier_id, product_id,
-                                         quantity, unit_cost, status,
-                                         eta_date, created_at)
+            INSERT INTO goods_receipts (po_id, quantity, received_at, received_by,
+                                        notes, location, idempotency_key)
             VALUES %s
             """,
-            po_rows,
+            receipt_rows,
         )
     # Open POs (approved/in_transit) add to each product's on-order count.
-    for product_id, qty in rows:
+    for product_id, qty in open_rows:
         cur.execute(
             "UPDATE products SET on_order = on_order + %s WHERE id = %s",
             (qty, product_id),
@@ -395,7 +448,7 @@ def _generate_purchase_orders(cur) -> int:
         ), 0)
         """
     )
-    LOGGER.info("Seeded %s purchase orders.", len(po_rows))
+    LOGGER.info("Seeded %s purchase orders and %s receipts.", len(po_rows), len(receipt_rows))
     return len(po_rows)
 
 

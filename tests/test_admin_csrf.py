@@ -31,12 +31,6 @@ class TestAdminCSRFProtection:
         assert response.status_code == 200
         assert b'name="csrf_token"' in response.data
 
-    def test_system_config_delete_form_has_csrf(self, auth_client):
-        """System config delete form should include CSRF token."""
-        response = auth_client.get("/admin/system_config/")
-        assert response.status_code == 200
-        assert b'name="csrf_token"' in response.data
-
     def test_audit_report_delete_form_has_csrf(self, auth_client):
         """Audit report delete form should include CSRF token."""
         response = auth_client.get("/admin/audit_reports/")
@@ -68,11 +62,6 @@ class TestAdminCSRFProtection:
     def test_csrf_token_validation_on_role_change(self, auth_client):
         """POST to change role without CSRF should be rejected."""
         response = auth_client.post("/admin/users/change-role/1", data={"role": "viewer"})
-        assert response.status_code in (400, 403, 302)
-
-    def test_csrf_token_validation_on_system_config_delete(self, auth_client):
-        """POST to delete system config without CSRF should be rejected."""
-        response = auth_client.post("/admin/system_config/delete/test_key", data={})
         assert response.status_code in (400, 403, 302)
 
     def test_csrf_token_validation_on_audit_report_delete(self, auth_client):

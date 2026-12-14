@@ -11,7 +11,8 @@
   <div class="report-tabs" role="tablist" aria-label="Report sections">
     <button type="button" class="report-tab active" data-tab="overview" role="tab">Executive Summary</button>
     <button type="button" class="report-tab" data-tab="warehouse" role="tab">Warehouse Analytics</button>
-    <button type="button" class="report-tab" data-tab="supplier" role="tab">Procurement &amp; Suppliers</button>
+    <button type="button" class="report-tab" data-tab="supplier" role="tab">Supplier Analytics</button>
+    <button type="button" class="report-tab" data-tab="procurement" role="tab">Procurement Analytics</button>
     <button type="button" class="report-tab" data-tab="period" role="tab">Sales Performance</button>
     <button type="button" class="report-tab" data-tab="reorder" role="tab">Inventory Health</button>
   </div>
@@ -311,90 +312,324 @@
     </div>
   </div>
 
-  <!-- ============================ 4 · SUPPLIER & PURCHASE ============================ -->
+  <!-- ============================ 4 · SUPPLIER ANALYTICS ============================ -->
   <div class="report-section" id="tab-supplier" role="tabpanel">
     <div class="metric-grid">
-      <div class="metric-card"><div class="metric-label">Suppliers</div><div class="metric-value">{{ supplier_count }}</div><div class="metric-foot">active vendors</div></div>
-      <div class="metric-card"><div class="metric-label">Open purchase orders</div><div class="metric-value">{{ open_po }}</div><div class="metric-foot">draft / approved / in transit</div></div>
-      <div class="metric-card"><div class="metric-label">Open PO value</div><div class="metric-value">₹ {{ '{:,.0f}'.format(po_value) }}</div><div class="metric-foot">committed spend</div></div>
-      <div class="metric-card"><div class="metric-label">YTD PO spend</div><div class="metric-value">₹ {{ '{:,.0f}'.format(ytd.po_value) }}</div><div class="metric-foot">year to date</div></div>
+      <article class="metric-card"><div class="metric-label">Suppliers</div><div class="metric-value">{{ '{:,.0f}'.format(supplier_kpis.supplier_count or 0) }}</div><div class="metric-foot">in the supplier directory</div></article>
+      <article class="metric-card"><div class="metric-label">Total spend</div><div class="metric-value">₹ {{ '{:,.0f}'.format(supplier_kpis.total_spend or 0) }}</div><div class="metric-foot">YTD supplier spend</div></article>
+      <article class="metric-card"><div class="metric-label">Avg reliability</div><div class="metric-value">{{ '%.1f' % (supplier_kpis.avg_reliability or 0) }}%</div><div class="metric-foot">across all suppliers</div></article>
+      <article class="metric-card"><div class="metric-label">Avg lead time</div><div class="metric-value">{{ '%.1f' % (supplier_kpis.avg_lead_days or 0) }}d</div><div class="metric-foot">average supplier lead days</div></article>
+      <article class="metric-card"><div class="metric-label">Active suppliers</div><div class="metric-value">{{ '{:,.0f}'.format(supplier_kpis.active_suppliers or 0) }}</div><div class="metric-foot">with assigned products</div></article>
+      <article class="metric-card"><div class="metric-label">At-risk</div><div class="metric-value">{{ '{:,.0f}'.format(supplier_kpis.at_risk or 0) }}</div><div class="metric-foot">reliability below 88%</div></article>
+      <article class="metric-card"><div class="metric-label">Open PO value</div><div class="metric-value">₹ {{ '{:,.0f}'.format(supplier_kpis.open_po_value or 0) }}</div><div class="metric-foot">committed procurement</div></article>
+      <article class="metric-card"><div class="metric-label">Products covered</div><div class="metric-value">{{ '{:,.0f}'.format(supplier_kpis.product_coverage or 0) }}</div><div class="metric-foot">SKUs with a supplier</div></article>
     </div>
+
     <div class="report-grid">
       <article class="panel">
-        <div class="panel-header"><div class="panel-title">YTD spend by supplier</div><div class="panel-caption">Procurement value per vendor</div></div>
-        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="supplierSpendChart"></canvas></div></div>
+        <div class="panel-header"><div class="panel-title">Top suppliers by spend</div><div class="panel-caption">YTD spend for the twelve highest-spend suppliers</div></div>
+        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="supplierSpendTopChart" role="img" aria-label="Horizontal bar chart of top suppliers by YTD spend"></canvas></div></div>
       </article>
       <article class="panel">
-        <div class="panel-header"><div class="panel-title">Purchase order status</div><div class="panel-caption">PO pipeline by status</div></div>
+        <div class="panel-header"><div class="panel-title">Reliability bands</div><div class="panel-caption">Supplier count by reliability percentage</div></div>
         <div class="panel-content">
           <div class="chart-with-legend">
-            <div class="report-chart chart-doughnut"><canvas id="poStatusChart"></canvas></div>
-            <div class="legend-grid" id="poStatusLegend"></div>
+            <div class="report-chart chart-doughnut"><canvas id="supplierReliabilityBandsChart" role="img" aria-label="Doughnut chart of supplier reliability bands"></canvas></div>
+            <div class="legend-grid" id="supplierReliabilityLegend"></div>
           </div>
         </div>
       </article>
       <article class="panel">
-        <div class="panel-header"><div class="panel-title">Monthly procurement spend</div><div class="panel-caption">PO spend trend, last 12 months (₹)</div></div>
-        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="poMonthlyChart"></canvas></div></div>
+        <div class="panel-header"><div class="panel-title">Lead-time distribution</div><div class="panel-caption">Supplier count by quoted lead days</div></div>
+        <div class="panel-content"><div class="report-chart"><canvas id="supplierLeadTimeBandsChart" role="img" aria-label="Bar chart of supplier lead-time bands"></canvas></div></div>
       </article>
       <article class="panel">
-        <div class="panel-header"><div class="panel-title">Supplier lead time</div><div class="panel-caption">Delivery lead days by supplier</div></div>
-        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="leadTimeChart"></canvas></div></div>
-      </article>
-      <article class="panel">
-        <div class="panel-header"><div class="panel-title">Supplier Spend Concentration</div><div class="panel-caption">Cumulative spend share of top vendors</div></div>
-        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="supplierParetoChart"></canvas></div></div>
-      </article>
-      <article class="panel">
-        <div class="panel-header"><div class="panel-title">Reliability vs Lead Time</div><div class="panel-caption">Vendor performance quadrant</div></div>
-        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="supplierScatterChart"></canvas></div></div>
+        <div class="panel-header"><div class="panel-title">Supplier location mix</div><div class="panel-caption">Supplier count by operating location</div></div>
+        <div class="panel-content">
+          <div class="chart-with-legend">
+            <div class="report-chart chart-doughnut"><canvas id="supplierLocationMixChart" role="img" aria-label="Doughnut chart of suppliers by location"></canvas></div>
+            <div class="legend-grid" id="supplierLocationLegend"></div>
+          </div>
+        </div>
       </article>
       <article class="panel wide">
-        <div class="panel-header"><div class="panel-title">Supplier analytics</div><div class="panel-caption">Procurement performance by vendor</div></div>
-        <div class="table-scroll">
+        <div class="panel-header"><div class="panel-title">Procurement spend trend</div><div class="panel-caption">Monthly purchase-order value over the last twelve months (₹)</div></div>
+        <div class="panel-content"><div class="report-chart"><canvas id="supplierSpendTrendChart" role="img" aria-label="Line chart of monthly procurement spend"></canvas></div></div>
+      </article>
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Product coverage by supplier</div><div class="panel-caption">Active SKUs assigned to each supplier</div></div>
+        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="supplierCoverageChart" role="img" aria-label="Horizontal bar chart of product coverage by supplier"></canvas></div></div>
+      </article>
+    </div>
+
+    <div class="report-grid">
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Supplier performance</div><div class="panel-caption">Spend, fulfilment and catalogue coverage by vendor</div></div>
+        <div class="table-scroll" role="region" aria-label="Supplier performance table" tabindex="0">
           <table class="data-table">
-            <thead><tr><th scope="col">Supplier</th><th scope="col">Location</th><th scope="col">Reliability</th><th scope="col">Lead time</th><th scope="col">YTD spend</th><th scope="col">Products</th></tr></thead>
+            <thead><tr><th scope="col">Supplier</th><th scope="col">Location</th><th scope="col">Reliability</th><th scope="col">Lead time</th><th scope="col">YTD spend</th><th scope="col">SKUs</th><th scope="col">Open POs</th><th scope="col">Received POs</th><th scope="col">On-time %</th><th scope="col">Last PO</th></tr></thead>
             <tbody>
-              {% for s in supplier_stats %}
+              {% for row in supplier_rows %}
               <tr>
-                <td><strong>{{ s.name }}</strong></td>
-                <td>{{ s.location or '—' }}</td>
-                <td><span class="status {{ 'good' if (s.reliability or 0) >= 90 else 'warning' if (s.reliability or 0) >= 80 else 'critical' }}">{{ '%.0f' % (s.reliability or 0) }}%</span></td>
-                <td>{{ s.lead_days }} days</td>
-                <td>₹ {{ '{:,.0f}'.format(s.spend_amount or 0) }}</td>
-                <td>{{ s.product_count or 0 }}</td>
+                <td><strong>{{ row.name }}</strong></td>
+                <td>{{ row.location or '—' }}</td>
+                <td><span class="status {{ 'good' if (row.reliability or 0) >= 90 else 'warning' if (row.reliability or 0) >= 80 else 'critical' }}">{{ '%.0f' % (row.reliability or 0) }}%</span></td>
+                <td>{{ '{:,.0f}'.format(row.lead_days or 0) }} days</td>
+                <td><strong>₹ {{ '{:,.0f}'.format(row.spend_amount or 0) }}</strong></td>
+                <td>{{ '{:,.0f}'.format(row.product_count or 0) }}</td>
+                <td>{{ '{:,.0f}'.format(row.open_pos or 0) }}</td>
+                <td>{{ '{:,.0f}'.format(row.received_pos or 0) }}</td>
+                <td>{{ '%.1f' % (row.on_time_pct or 0) }}%</td>
+                <td>{{ row.last_po_date.strftime('%d %b %Y') if row.last_po_date else '—' }}</td>
               </tr>
               {% else %}
-              <tr><td colspan="6" class="empty-state">No suppliers yet</td></tr>
+              <tr><td colspan="10" class="empty-state">No suppliers found</td></tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
       </article>
+
       <article class="panel wide">
-        <div class="panel-header"><div class="panel-title">Open purchase orders</div><div class="panel-caption">Pending procurement lines by earliest ETA</div></div>
-        <div class="table-scroll">
+        <div class="panel-header"><div class="panel-title">At-risk suppliers</div><div class="panel-caption">Reliability below 88% or quoted lead time above 20 days</div></div>
+        <div class="table-scroll" role="region" aria-label="At-risk suppliers table" tabindex="0">
           <table class="data-table">
-            <thead><tr><th scope="col">PO</th><th scope="col">Supplier</th><th scope="col">Product</th><th scope="col">Status</th><th scope="col">Qty</th><th scope="col">ETA</th><th scope="col">Value</th></tr></thead>
+            <thead><tr><th scope="col">Supplier</th><th scope="col">Location</th><th scope="col">Reliability</th><th scope="col">Lead time</th><th scope="col">YTD spend</th><th scope="col">Open POs</th><th scope="col">On-time %</th><th scope="col">Last PO</th></tr></thead>
             <tbody>
-              {% for po in open_pos %}
+              {% for row in at_risk_rows %}
               <tr>
-                <td><span class="sku">{{ po.po_number }}</span></td>
-                <td>{{ po.supplier_name or '—' }}</td>
-                <td>{{ po.product_name or '—' }} <span class="category-number-sm">{{ po.sku or '' }}</span></td>
-                <td><span class="status {{ 'good' if po.status == 'received' else 'warning' if po.status == 'in_transit' else '' }}">{{ po.status|replace('_', ' ') }}</span></td>
-                <td>{{ po.quantity }}</td>
-                <td>{{ po.eta_date.strftime('%d %b %Y') if po.eta_date else '—' }}</td>
-                <td>₹ {{ '{:,.0f}'.format(po.value or 0) }}</td>
+                <td><strong>{{ row.name }}</strong></td>
+                <td>{{ row.location or '—' }}</td>
+                <td><span class="status {{ 'good' if (row.reliability or 0) >= 90 else 'warning' if (row.reliability or 0) >= 80 else 'critical' }}">{{ '%.0f' % (row.reliability or 0) }}%</span></td>
+                <td>{{ '{:,.0f}'.format(row.lead_days or 0) }} days</td>
+                <td>₹ {{ '{:,.0f}'.format(row.spend_amount or 0) }}</td>
+                <td>{{ '{:,.0f}'.format(row.open_pos or 0) }}</td>
+                <td>{{ '%.1f' % (row.on_time_pct or 0) }}%</td>
+                <td>{{ row.last_po_date.strftime('%d %b %Y') if row.last_po_date else '—' }}</td>
               </tr>
               {% else %}
-              <tr><td colspan="7" class="empty-state">No open purchase orders</td></tr>
+              <tr><td colspan="8" class="empty-state">No at-risk suppliers found</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Top categories</div><div class="panel-caption">Purchase-order spend and supplier-covered products by category</div></div>
+        <div class="table-scroll" role="region" aria-label="Top supplier categories table" tabindex="0">
+          <table class="data-table">
+            <thead><tr><th scope="col">Category</th><th scope="col">Spend</th><th scope="col">Products</th></tr></thead>
+            <tbody>
+              {% for row in top_category_rows %}
+              <tr>
+                <td><strong>{{ row.category }}</strong></td>
+                <td><strong>₹ {{ '{:,.0f}'.format(row.spend or 0) }}</strong></td>
+                <td>{{ '{:,.0f}'.format(row.product_count or 0) }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="3" class="empty-state">No category data found</td></tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
       </article>
     </div>
+
+    <script id="supplier-data" type="application/json">{{ supplier_chart_data|tojson }}</script>
+  </div>
+
+  <!-- ============================ 5 · PROCUREMENT ANALYTICS ============================ -->
+  <div class="report-section" id="tab-procurement" role="tabpanel">
+    <div class="kpi-group">
+      <div class="kpi-group-title">Procurement overview</div>
+      <div class="metric-grid">
+        <article class="metric-card"><div class="metric-label">Total POs</div><div class="metric-value">{{ '{:,.0f}'.format(procurement_kpis.po_total or 0) }}</div><div class="metric-foot">all purchase orders</div></article>
+        <article class="metric-card"><div class="metric-label">Open POs</div><div class="metric-value">{{ '{:,.0f}'.format(procurement_kpis.open_pos or 0) }}</div><div class="metric-foot">{{ procurement_kpis.draft_pos }} draft · {{ procurement_kpis.approved_pos }} approved · {{ procurement_kpis.in_transit_pos }} in transit</div></article>
+        <article class="metric-card"><div class="metric-label">Received POs</div><div class="metric-value">{{ '{:,.0f}'.format(procurement_kpis.received_pos or 0) }}</div><div class="metric-foot">completed purchase orders</div></article>
+        <article class="metric-card"><div class="metric-label">Open value</div><div class="metric-value">₹ {{ '{:,.0f}'.format(procurement_kpis.open_value or 0) }}</div><div class="metric-foot">committed procurement</div></article>
+        <article class="metric-card"><div class="metric-label">Received value</div><div class="metric-value">₹ {{ '{:,.0f}'.format(procurement_kpis.received_value or 0) }}</div><div class="metric-foot">received-order spend</div></article>
+        <article class="metric-card"><div class="metric-label">Avg PO value</div><div class="metric-value">₹ {{ '{:,.0f}'.format(procurement_kpis.avg_po_value or 0) }}</div><div class="metric-foot">across all purchase orders</div></article>
+        <article class="metric-card"><div class="metric-label">Avg cycle days</div><div class="metric-value">{{ '%.1f' % (procurement_kpis.avg_cycle_days or 0) }}</div><div class="metric-foot">PO creation to goods receipt</div></article>
+        <article class="metric-card"><div class="metric-label">On-time</div><div class="metric-value">{{ '%.1f' % (procurement_kpis.on_time_pct or 0) }}%</div><div class="metric-foot">received on or before ETA</div></article>
+      </div>
+    </div>
+
+    <div class="kpi-group">
+      <div class="kpi-group-title">Fulfilment &amp; volume</div>
+      <div class="metric-grid">
+        <article class="metric-card"><div class="metric-label">Total value</div><div class="metric-value">₹ {{ '{:,.0f}'.format(procurement_kpis.total_value or 0) }}</div><div class="metric-foot">open, received and cancelled POs</div></article>
+        <article class="metric-card"><div class="metric-label">Receipts</div><div class="metric-value">{{ '{:,.0f}'.format(procurement_kpis.receipt_count or 0) }}</div><div class="metric-foot">goods-receipt transactions</div></article>
+        <article class="metric-card"><div class="metric-label">Qty ordered</div><div class="metric-value">{{ '{:,.0f}'.format(procurement_kpis.qty_ordered or 0) }}</div><div class="metric-foot">units across all POs</div></article>
+        <article class="metric-card"><div class="metric-label">Qty received</div><div class="metric-value">{{ '{:,.0f}'.format(procurement_kpis.qty_received or 0) }}</div><div class="metric-foot">units recorded against POs</div></article>
+      </div>
+    </div>
+
+    <div class="report-grid">
+      <article class="panel">
+        <div class="panel-header"><div class="panel-title">Purchase-order status mix</div><div class="panel-caption">Order count by procurement phase</div></div>
+        <div class="panel-content">
+          <div class="chart-with-legend">
+            <div class="report-chart chart-doughnut"><canvas id="procurementStatusMixChart" role="img" aria-label="Doughnut chart of purchase orders by status"></canvas></div>
+            <div class="legend-grid" id="procurementStatusLegend"></div>
+          </div>
+        </div>
+      </article>
+      <article class="panel">
+        <div class="panel-header"><div class="panel-title">Monthly procurement value</div><div class="panel-caption">Purchase-order value over the last twelve months (₹)</div></div>
+        <div class="panel-content"><div class="report-chart"><canvas id="procurementMonthlyValueChart" role="img" aria-label="Line chart of monthly purchase-order value"></canvas></div></div>
+      </article>
+      <article class="panel">
+        <div class="panel-header"><div class="panel-title">Monthly PO volume</div><div class="panel-caption">Purchase orders created over the last twelve months</div></div>
+        <div class="panel-content"><div class="report-chart"><canvas id="procurementMonthlyCountChart" role="img" aria-label="Bar chart of monthly purchase-order count"></canvas></div></div>
+      </article>
+      <article class="panel">
+        <div class="panel-header"><div class="panel-title">Top suppliers by PO value</div><div class="panel-caption">Ten highest-value procurement suppliers</div></div>
+        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="procurementTopSuppliersChart" role="img" aria-label="Horizontal bar chart of top suppliers by purchase-order value"></canvas></div></div>
+      </article>
+      <article class="panel">
+        <div class="panel-header"><div class="panel-title">PO value bands</div><div class="panel-caption">Order count by purchase-order value</div></div>
+        <div class="panel-content"><div class="report-chart"><canvas id="procurementValueBandsChart" role="img" aria-label="Bar chart of purchase orders by value band"></canvas></div></div>
+      </article>
+      <article class="panel">
+        <div class="panel-header"><div class="panel-title">Goods receipt trend</div><div class="panel-caption">Receipt transactions over the last twelve months</div></div>
+        <div class="panel-content"><div class="report-chart"><canvas id="procurementReceiptTrendChart" role="img" aria-label="Line chart of monthly goods receipts"></canvas></div></div>
+      </article>
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Expected vs actual cycle time</div><div class="panel-caption">ETA days compared with actual days to receipt for recently completed POs</div></div>
+        <div class="panel-content"><div class="report-chart report-chart-tall"><canvas id="procurementCycleTimeChart" role="img" aria-label="Grouped bar chart of expected and actual purchase-order cycle days"></canvas></div></div>
+      </article>
+    </div>
+
+    <div class="report-grid">
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Status phase summary</div><div class="panel-caption">Order count, value, pipeline share and average age by phase</div></div>
+        <div class="table-scroll" role="region" aria-label="Purchase order status phase summary" tabindex="0">
+          <table class="data-table">
+            <thead><tr><th scope="col">Phase</th><th scope="col">Count</th><th scope="col">Value</th><th scope="col">Share</th><th scope="col">Avg age</th></tr></thead>
+            <tbody>
+              {% for row in status_rows %}
+              <tr>
+                <td><span class="status {{ 'good' if row.status == 'received' else 'warning' if row.status == 'in_transit' else 'critical' if row.status == 'cancelled' else '' }}">{{ row.status|replace('_', ' ')|title }}</span></td>
+                <td>{{ '{:,.0f}'.format(row.count or 0) }}</td>
+                <td><strong>₹ {{ '{:,.0f}'.format(row.value or 0) }}</strong></td>
+                <td>{{ '%.1f' % (row.pct or 0) }}%</td>
+                <td>{{ '%.1f' % (row.avg_age_days or 0) }} days</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="empty-state">No purchase order status data found</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Open purchase orders</div><div class="panel-caption">Draft, approved and in-transit orders ordered by ETA</div></div>
+        <div class="table-scroll" role="region" aria-label="Open purchase orders table" tabindex="0">
+          <table class="data-table">
+            <thead><tr><th scope="col">PO</th><th scope="col">Supplier</th><th scope="col">Product</th><th scope="col">Status</th><th scope="col">Qty</th><th scope="col">Received</th><th scope="col">Value</th><th scope="col">Created</th><th scope="col">ETA</th><th scope="col">Age days</th></tr></thead>
+            <tbody>
+              {% for row in open_po_rows %}
+              <tr>
+                <td><span class="sku">{{ row.po_number }}</span></td>
+                <td>{{ row.supplier_name or '—' }}</td>
+                <td><strong>{{ row.product_name or '—' }}</strong>{% if row.sku %}<br><span class="sku">{{ row.sku }}</span>{% endif %}</td>
+                <td><span class="status {{ 'warning' if row.status == 'in_transit' else '' }}">{{ row.status|replace('_', ' ')|title }}</span></td>
+                <td>{{ '{:,.0f}'.format(row.quantity or 0) }}</td>
+                <td>{{ '{:,.0f}'.format(row.received_quantity or 0) }}</td>
+                <td><strong>₹ {{ '{:,.0f}'.format(row.value or 0) }}</strong></td>
+                <td>{{ row.created_at.strftime('%d %b %Y') if row.created_at else '—' }}</td>
+                <td>{{ row.eta_date.strftime('%d %b %Y') if row.eta_date else '—' }}</td>
+                <td>{{ '{:,.0f}'.format(row.age_days) if row.age_days is not none else '—' }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="10" class="empty-state">No open purchase orders found</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Recent receipts</div><div class="panel-caption">Latest goods-receipt transactions and receiving details</div></div>
+        <div class="table-scroll" role="region" aria-label="Recent goods receipts table" tabindex="0">
+          <table class="data-table">
+            <thead><tr><th scope="col">PO</th><th scope="col">Supplier</th><th scope="col">Qty</th><th scope="col">Received at</th><th scope="col">Received by</th><th scope="col">Notes</th><th scope="col">Location</th></tr></thead>
+            <tbody>
+              {% for row in receipt_rows %}
+              <tr>
+                <td><span class="sku">{{ row.po_number }}</span></td>
+                <td>{{ row.supplier_name or '—' }}</td>
+                <td>{{ '{:,.0f}'.format(row.quantity or 0) }}</td>
+                <td>{{ row.received_at.strftime('%d %b %Y') if row.received_at else '—' }}</td>
+                <td>{{ row.received_by_name or '—' }}</td>
+                <td>{{ row.notes or '—' }}</td>
+                <td>{{ row.location or '—' }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="7" class="empty-state">No goods receipts found</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Top products by PO value</div><div class="panel-caption">Ten products with the highest purchase-order value</div></div>
+        <div class="table-scroll" role="region" aria-label="Top procurement products table" tabindex="0">
+          <table class="data-table">
+            <thead><tr><th scope="col">Product</th><th scope="col">SKU</th><th scope="col">PO count</th><th scope="col">Quantity</th><th scope="col">Value</th></tr></thead>
+            <tbody>
+              {% for row in top_product_rows %}
+              <tr>
+                <td><strong>{{ row.product_name }}</strong></td>
+                <td><span class="sku">{{ row.sku or '—' }}</span></td>
+                <td>{{ '{:,.0f}'.format(row.po_count or 0) }}</td>
+                <td>{{ '{:,.0f}'.format(row.qty or 0) }}</td>
+                <td><strong>₹ {{ '{:,.0f}'.format(row.value or 0) }}</strong></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="5" class="empty-state">No product procurement data found</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel wide">
+        <div class="panel-header"><div class="panel-title">Purchase-order history</div><div class="panel-caption">Latest one hundred purchase orders with received quantities</div></div>
+        <div class="table-scroll" role="region" aria-label="Full purchase order history table" tabindex="0">
+          <table class="data-table">
+            <thead><tr><th scope="col">PO</th><th scope="col">Supplier</th><th scope="col">Product</th><th scope="col">SKU</th><th scope="col">Status</th><th scope="col">Qty</th><th scope="col">Received qty</th><th scope="col">Unit cost</th><th scope="col">Value</th><th scope="col">Created</th><th scope="col">ETA</th><th scope="col">Received at</th><th scope="col">Age days</th><th scope="col">Open</th></tr></thead>
+            <tbody>
+              {% for row in po_rows %}
+              <tr>
+                <td><span class="sku">{{ row.po_number }}</span></td>
+                <td>{{ row.supplier_name or '—' }}</td>
+                <td>{{ row.product_name or '—' }}</td>
+                <td><span class="sku">{{ row.sku or '—' }}</span></td>
+                <td><span class="status {{ 'good' if row.status == 'received' else 'warning' if row.status == 'in_transit' else 'critical' if row.status == 'cancelled' else '' }}">{{ row.status|replace('_', ' ')|title }}</span></td>
+                <td>{{ '{:,.0f}'.format(row.quantity or 0) }}</td>
+                <td>{{ '{:,.0f}'.format(row.received_quantity or 0) }}</td>
+                <td>₹ {{ '{:,.0f}'.format(row.unit_cost or 0) }}</td>
+                <td><strong>₹ {{ '{:,.0f}'.format(row.value or 0) }}</strong></td>
+                <td>{{ row.created_at.strftime('%d %b %Y') if row.created_at else '—' }}</td>
+                <td>{{ row.eta_date.strftime('%d %b %Y') if row.eta_date else '—' }}</td>
+                <td>{{ row.received_at.strftime('%d %b %Y') if row.received_at else '—' }}</td>
+                <td>{{ '{:,.0f}'.format(row.age_days) if row.age_days is not none else '—' }}</td>
+                <td>{{ 'Yes' if row.is_open else 'No' }}</td>
+              </tr>
+              {% else %}
+              <tr><td colspan="14" class="empty-state">No purchase orders found</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+
+    <script id="procurement-data" type="application/json">{{ procurement_chart_data|tojson }}</script>
   </div>
 
   <!-- ============================ 5 · SALES ANALYSIS ============================ -->
@@ -683,6 +918,11 @@
   function fmtMoney(v) {
     if (v === null || v === undefined) return '';
     return '₹' + fmtNum(v);
+  }
+  function moneyTooltip(ctx) {
+    var label = ctx.dataset.label || '';
+    var value = ctx.parsed?.y ?? ctx.parsed?.x ?? ctx.raw;
+    return label + (label ? ': ' : '') + fmtMoney(value);
   }
   function fmtPct(value, ctx) {
     if (!ctx || !ctx.chart) return '';
@@ -1360,6 +1600,193 @@
     }
   }
 
+  function buildSupplierAnalytics(D) {
+    var payload = document.getElementById('supplier-data');
+    var data;
+    try {
+      data = JSON.parse(payload ? payload.textContent : '{}');
+    } catch (error) {
+      console.error('Supplier analytics data could not be parsed:', error);
+      return;
+    }
+    if (window.Chart && window.ChartDataLabels) window.Chart.register(window.ChartDataLabels);
+
+    function series(key) { return data[key] || { labels: [], values: [] }; }
+    var spend = series('spend_top');
+    var reliability = series('reliability_bands');
+    var leadTimes = series('lead_time_bands');
+    var trend = series('spend_trend');
+    var locations = series('location_mix');
+    var coverage = series('coverage');
+    var reliabilityColors = ['#3d997c', '#2563eb', '#e3a43c', '#c34c4c'];
+
+    makeChart('supplierSpendTopChart', {
+      type: 'bar',
+      data: { labels: spend.labels, datasets: [{ label: 'YTD spend', data: spend.values, backgroundColor: '#0d9488', borderRadius: 8, borderSkipped: false }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, indexAxis: 'y', layout: { padding: { right: 64 } },
+        plugins: { legend: { display: false }, datalabels: dl({ formatter: fmtMoney }), tooltip: { callbacks: { label: moneyTooltip } } },
+        scales: { x: { beginAtZero: true, ticks: { font: font, callback: fmtNum } }, y: { ticks: { font: font } } },
+      },
+    });
+
+    makeChart('supplierReliabilityBandsChart', {
+      type: 'doughnut',
+      data: { labels: reliability.labels, datasets: [{ data: reliability.values, backgroundColor: reliabilityColors, borderWidth: 2, borderColor: '#ffffff' }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '48%', plugins: { legend: { display: false }, datalabels: dlPie() } },
+    });
+    renderScrollLegend('supplierReliabilityLegend', reliability.labels, reliabilityColors, function(i) { return reliability.values[i]; }, 2);
+
+    makeChart('supplierLeadTimeBandsChart', {
+      type: 'bar',
+      data: { labels: leadTimes.labels, datasets: [{ label: 'Suppliers', data: leadTimes.values, backgroundColor: reliabilityColors, borderRadius: 8, borderSkipped: false }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, datalabels: dl() },
+        scales: { x: { ticks: { font: font }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: font } } },
+      },
+    });
+
+    makeChart('supplierLocationMixChart', {
+      type: 'doughnut',
+      data: { labels: locations.labels, datasets: [{ data: locations.values, backgroundColor: PALETTE, borderWidth: 2, borderColor: '#ffffff' }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '48%', plugins: { legend: { display: false }, datalabels: dlPie() } },
+    });
+    renderScrollLegend('supplierLocationLegend', locations.labels, PALETTE, function(i) { return locations.values[i]; }, 2);
+
+    makeChart('supplierSpendTrendChart', {
+      type: 'line',
+      data: { labels: trend.labels, datasets: [{ label: 'PO spend', data: trend.values, borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.12)', fill: true, tension: 0.3, pointRadius: 2, borderWidth: 2 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          datalabels: Object.assign(dl({ formatter: fmtMoney }), { display: function (context) { return context.dataIndex % 3 === 0; } }),
+          tooltip: { callbacks: { label: moneyTooltip } },
+        },
+        scales: { x: { ticks: { font: font, maxTicksLimit: 12 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: font, callback: fmtNum } } },
+      },
+    });
+
+    makeChart('supplierCoverageChart', {
+      type: 'bar',
+      data: { labels: coverage.labels, datasets: [{ label: 'Covered SKUs', data: coverage.values, backgroundColor: '#7c3aed', borderRadius: 8, borderSkipped: false }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, indexAxis: 'y', layout: { padding: { right: 32 } },
+        plugins: { legend: { display: false }, datalabels: dl() },
+        scales: { x: { beginAtZero: true, ticks: { font: font } }, y: { ticks: { font: font } } },
+      },
+    });
+  }
+
+  function buildProcurementAnalytics(D) {
+    var payload = document.getElementById('procurement-data');
+    var data;
+    try {
+      data = JSON.parse(payload ? payload.textContent : '{}');
+    } catch (error) {
+      console.error('Procurement analytics data could not be parsed:', error);
+      return;
+    }
+    if (window.Chart && window.ChartDataLabels) window.Chart.register(window.ChartDataLabels);
+
+    function series(key) { return data[key] || { labels: [], values: [] }; }
+    var status = series('status_mix');
+    var monthlyValue = series('monthly_value');
+    var monthlyCount = series('monthly_count');
+    var topSuppliers = series('top_suppliers');
+    var valueBands = series('value_bands');
+    var receiptTrend = series('receipt_trend');
+    var cycleTime = data.cycle_time || { labels: [], eta: [], actual: [] };
+    var statusLabels = status.labels.map(function(s) { return String(s).replace(/_/g, ' ').replace(/\b\w/g, function(l) { return l.toUpperCase(); }); });
+
+    var STATUS_COLORS = ['#1f2937', '#2563eb', '#e3a43c', '#3d997c', '#c34c4c'];
+
+    makeChart('procurementStatusMixChart', {
+      type: 'doughnut',
+      data: { labels: statusLabels, datasets: [{ data: status.values, backgroundColor: STATUS_COLORS, borderWidth: 2, borderColor: '#ffffff' }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '48%', plugins: { legend: { display: false }, datalabels: dlPie() } },
+    });
+    renderScrollLegend('procurementStatusLegend', status.labels, STATUS_COLORS, function(i) { return status.values[i]; }, 2);
+
+    makeChart('procurementMonthlyValueChart', {
+      type: 'line',
+      data: { labels: monthlyValue.labels, datasets: [{ label: 'PO value', data: monthlyValue.values, borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.12)', fill: true, tension: 0.3, pointRadius: 2, borderWidth: 2 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          datalabels: Object.assign(dl({ formatter: fmtMoney }), { display: function (context) { return context.dataIndex % 3 === 0; } }),
+          tooltip: { callbacks: { label: moneyTooltip } },
+        },
+        scales: { x: { ticks: { font: font, maxTicksLimit: 12 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: font, callback: fmtNum } } },
+      },
+    });
+
+    makeChart('procurementMonthlyCountChart', {
+      type: 'bar',
+      data: { labels: monthlyCount.labels, datasets: [{ label: 'Purchase orders', data: monthlyCount.values, backgroundColor: '#0d9488', borderRadius: 6, borderSkipped: false }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, datalabels: dl() },
+        scales: { x: { ticks: { font: font, maxTicksLimit: 12 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: font } } },
+      },
+    });
+
+    makeChart('procurementTopSuppliersChart', {
+      type: 'bar',
+      data: { labels: topSuppliers.labels, datasets: [{ label: 'PO value', data: topSuppliers.values, backgroundColor: '#7c3aed', borderRadius: 8, borderSkipped: false }] },
+      options: {
+        responsive: true, maintainAspectRatio: false, indexAxis: 'y', layout: { padding: { right: 64 } },
+        plugins: { legend: { display: false }, datalabels: dl({ formatter: fmtMoney }), tooltip: { callbacks: { label: moneyTooltip } } },
+        scales: { x: { beginAtZero: true, ticks: { font: font, callback: fmtNum } }, y: { ticks: { font: font } } },
+      },
+    });
+
+    makeChart('procurementValueBandsChart', {
+      type: 'bar',
+      data: { labels: valueBands.labels, datasets: [{ label: 'Purchase orders', data: valueBands.values, backgroundColor: '#e3a43c', borderRadius: 8, borderSkipped: false }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, datalabels: dl() },
+        scales: { x: { ticks: { font: font }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: font } } },
+      },
+    });
+
+    makeChart('procurementReceiptTrendChart', {
+      type: 'line',
+      data: { labels: receiptTrend.labels, datasets: [{ label: 'Receipts', data: receiptTrend.values, borderColor: '#3d997c', backgroundColor: 'rgba(61,153,124,0.14)', fill: true, tension: 0.3, pointRadius: 2, borderWidth: 2 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          datalabels: Object.assign(dl(), { display: function (context) { return context.dataIndex % 3 === 0; } }),
+        },
+        scales: { x: { ticks: { font: font, maxTicksLimit: 12 }, grid: { display: false } }, y: { beginAtZero: true, ticks: { font: font } } },
+      },
+    });
+
+    makeChart('procurementCycleTimeChart', {
+      type: 'bar',
+      data: {
+        labels: cycleTime.labels,
+        datasets: [
+          { label: 'ETA days', data: cycleTime.eta, backgroundColor: '#2563eb', borderRadius: 6, borderSkipped: false },
+          { label: 'Actual days', data: cycleTime.actual, backgroundColor: '#3d997c', borderRadius: 6, borderSkipped: false },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'top', labels: { boxWidth: 12, font: font } },
+          datalabels: { display: false },
+          tooltip: { callbacks: { label: function (context) { return context.dataset.label + ': ' + Number(context.parsed.y || 0).toLocaleString('en-IN') + ' days'; } } },
+        },
+        scales: { x: { ticks: { font: font, maxRotation: 45, minRotation: 0 }, grid: { display: false } }, y: { beginAtZero: true, title: { display: true, text: 'Days', font: font }, ticks: { font: font } } },
+      },
+    });
+  }
+
   function activate(name) {
     document.querySelectorAll('.report-tab').forEach(function(t) {
       t.classList.toggle('active', t.dataset.tab === name);
@@ -1381,7 +1808,8 @@
     var D = window.REPORT_DATA;
     if (name === 'overview') buildOverview(D);
     if (name === 'warehouse') buildWarehouse(D);
-    if (name === 'supplier') buildSupplier(D);
+    if (name === 'supplier') buildSupplierAnalytics(D);
+    if (name === 'procurement') buildProcurementAnalytics(D);
     if (name === 'period') buildPeriod(D);
     if (name === 'reorder') buildReorder(D);
   }

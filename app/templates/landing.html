@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 
 <head>
   <meta charset="UTF-8" />
@@ -7,12 +7,15 @@
   <meta name="description" content="InventoryLogix — Inventory Logistics Optimization Dashboard" />
   <title>InventoryLogix — Inventory Command Center</title>
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}" />
+  <script nonce="{{ csp_nonce }}">
+    try { document.documentElement.dataset.theme = localStorage.getItem('stockflow-theme') || localStorage.getItem('theme') || 'dark'; } catch (e) { /* storage unavailable */ }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=234b4639" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=7ff89f72" />
   <script type="importmap" nonce="{{ csp_nonce }}">
   { "imports": {
     "three": "/static/js/vendor/three.module.js?v=a762b858"
@@ -37,7 +40,7 @@
       <nav class="nav-links" id="navLinks">
         <a href="#features">Features</a>
         <a href="#preview">Dashboard</a>
-        <a href="#metrics">Results</a>
+        <a href="#metrics">Live data</a>
         <a href="#workflow">Workflow</a>
         <div class="nav-mobile-cta">
           <a class="btn btn-ghost sm" href="{{ url_for('auth.login') }}">Log in</a>
@@ -66,28 +69,30 @@
         <a class="btn btn-ghost sm" href="{{ url_for('auth.login') }}">Log in</a>
         <a class="btn btn-primary sm" href="{{ url_for('auth.register') }}">Sign up</a>
       </div>
-      <button class="burger" id="menuBtn" aria-label="Toggle menu"><span></span><span></span></button>
+      <button class="burger" id="menuBtn" aria-label="Toggle menu" aria-expanded="false" aria-controls="navLinks">
+        <span></span><span></span>
+      </button>
     </div>
   </header>
 
   <main id="top">
     <!-- ================= HERO ================= -->
-    <section class="hero">
+    <section class="hero" id="hero">
       <div class="wrap">
         <div class="hero-copy">
 
-          <h1 data-anim>Turn real stock data into <span class="grad">revenue-ready decisions.</span></h1>
-          <p class="lede" data-anim>A full production dataset — {{ stats.total_skus }} real-world products across {{
-            stats.warehouses }} warehouses, supplied by {{ stats.suppliers }} vendors, with {{
-            '{:,}'.format(stats.movements) }} transactions recorded every day. EOQ optimization,
-            stock movement analytics, and live reporting in one command center.</p>
+          <h1 data-anim>Know exactly what to reorder, and how much, before the stockout.</h1>
+          <p class="lede" data-anim>A full production dataset: {{ stats.total_skus }} real-world products across {{
+            stats.warehouses }} warehouses, with {{ '{:,}'.format(stats.movements) }} stock movements on record.
+            EOQ ordering, reorder alerts, and a full movement audit trail in one command
+            center.</p>
           <div class="cta-row" data-anim>
             <a class="btn btn-primary" href="{{ url_for('auth.register') }}">Get started free
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                 <path d="M5 12h14m-6-6 6 6-6 6" />
               </svg>
             </a>
-            <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Explore live dashboard</a>
+            <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Log in to the dashboard</a>
           </div>
           <div class="hero-stats" data-anim>
             <div class="card"><b>{{ stats.total_skus }}</b><span>SKUs tracked</span></div>
@@ -97,23 +102,14 @@
           </div>
         </div>
       </div>
-      <div class="scrolldown" aria-hidden="true"><i></i></div>
     </section>
 
-    <!-- ================= LOGOS ================= -->
-    <section class="logos">
+    <!-- ================= DATA PROVENANCE ================= -->
+    <section class="prov">
       <div class="wrap reveal">
-        <p>Trusted by operations teams managing millions of SKUs</p>
-        <div class="marquee" aria-hidden="true">
-          <div class="mq-track">
-            <div class="mq-set"><span>DataCo</span><span>SupplyChain
-                Pro</span><span>LogiFlow</span><span>StockWise</span><span>InventoryHub</span><span>FlowCast</span>
-            </div>
-            <div class="mq-set"><span>DataCo</span><span>SupplyChain
-                Pro</span><span>LogiFlow</span><span>StockWise</span><span>InventoryHub</span><span>FlowCast</span>
-            </div>
-          </div>
-        </div>
+        <p>Built on the DataCo SMART SUPPLY CHAIN dataset &middot; <b>{{ '{:,}'.format(stats.movements) }}</b> stock
+          movements{% if stats.first_movement %} &middot; {{ stats.first_movement }} &rarr;
+          {{ stats.last_movement }}{% endif %} &middot; SCD Type 2 warehouse &middot; star-schema fact tables</p>
       </div>
     </section>
 
@@ -121,41 +117,37 @@
     <section id="features">
       <div class="wrap">
         <div class="sec-head reveal" style="text-align:center">
-          <div class="kicker" style="justify-content:center">Capabilities</div>
-          <h2>Four engines.<br>One unified platform.</h2>
+          <h2>Track stock. Trigger reorders.<br>Optimize ordering.</h2>
         </div>
         <div class="f-grid">
           <div class="card feature reveal" style="--d:0s">
             <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                stroke-width="1.6" stroke-linecap="round">
-                <circle cx="12" cy="12" r="9" />
-                <circle cx="12" cy="12" r="4.6" opacity=".55" />
-                <circle cx="12" cy="12" r="1.4" fill="currentColor" />
-                <path d="M12 12 18.5 5.5" opacity=".7" />
+                stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 16.5 8.5 11l4 3.5L17 9" />
+                <path d="M17 9l4-4" stroke-dasharray="3 2.5" />
               </svg></div>
-            <h3>Real-Time Stock Control</h3>
-            <p>Every SKU tracked across warehouses with live KPIs, reorder-point alerts, and instant stock movements.
-            </p>
+            <h3>Reorder Alerts</h3>
+            <p>Reorder-point thresholds per SKU with EOQ-based suggested quantities, refreshed as stock moves.</p>
           </div>
           <div class="card feature reveal" style="--d:.08s">
             <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 17.5 9 11l4 3.5 8-9" />
-                <path d="M15.5 5.5H21V11" />
+                <path d="M3 15h18" stroke-dasharray="3 3" opacity=".6" />
+                <path d="M3 18l3.5-1 3 1.5L13 8l2.5 6L18 12l3 1.5" />
               </svg></div>
-            <h3>Supplier &amp; Purchase Orders</h3>
-            <p>Vendor lead times, ratings, and purchase orders in one loop &mdash; draft, approve, and receive without
-              spreadsheet churn.</p>
+            <h3>Movement Audit Trail</h3>
+            <p>Every stock movement is validated by database triggers and written to an audit log, so no edit goes
+              unrecorded.</p>
           </div>
           <div class="card feature reveal" style="--d:.16s">
             <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M20 11a8 8 0 0 0-14.9-3M4 13a8 8 0 0 0 14.9 3" />
-                <path d="M17 3v5h-5M7 21v-5h5" />
+                <path d="M4 7c3 11 13 11 16 0" />
+                <circle cx="12" cy="15.2" r="1.6" fill="currentColor" stroke="none" />
+                <path d="M12 15.2V20" stroke-dasharray="2 2.5" opacity=".7" />
               </svg></div>
             <h3>EOQ Optimization</h3>
-            <p>Balances ordering and holding costs dynamically for every SKU, accompanied by interactive 3D sensitivity
-              surfaces.</p>
+            <p>Order quantity from demand, order cost, and holding cost, explored on an interactive 3D surface.</p>
           </div>
           <div class="card feature reveal" style="--d:.24s">
             <div class="f-icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -163,9 +155,8 @@
                 <path d="M12 3 7.5 5.5v5L12 13l4.5-2.5v-5L12 3Z" />
                 <path d="M5 14.5 3 15.7v4L7 22l4-2.3v-4l-4-2.2Z" opacity=".7" />
               </svg></div>
-            <h3>Live OLAP Reports</h3>
-            <p>Star-schema data warehouse pipeline streaming daily fact tables, inventory runway feeds, and vendor lead
-              times.</p>
+            <h3>Stock &amp; Purchase Orders</h3>
+            <p>Live KPIs, reorder-point alerts, and a PO loop from draft to receipt across every warehouse.</p>
           </div>
         </div>
       </div>
@@ -175,35 +166,26 @@
     <section id="preview" style="padding-top:0">
       <div class="wrap">
         <div class="sec-head reveal" style="text-align:center">
-          <div class="kicker" style="justify-content:center">Product tour</div>
           <h2>Your control tower,<br>at a glance</h2>
         </div>
         <div class="stage reveal" id="stage">
-          <div class="dash glass" id="dash">
+          <div class="dash" id="dash">
             <div class="dash-top">
-              <span class="dots"><i></i><i></i><i></i></span>
               <span class="dash-title">InventoryLogix · Control Tower</span>
-              <span class="sync"><i></i>Synced 4s ago</span>
+              <span class="sync">Demo dataset</span>
             </div>
             <div class="dash-body">
               <div class="kpis">
                 <div class="kpi"><small>On-hand value</small><span class="v">{{
-                    '{:,.0f}'.format(stats.inventory_value|float) if stats.inventory_value else '4.28M' }}</span><span
-                    class="d up">▲ 2.1%</span></div>
-                <div class="kpi"><small>Stockout risk (7d)</small><span class="v">3.2%</span><span class="d down">▼
-                    1.4%</span></div>
-                <div class="kpi"><small>Fill rate</small><span class="v">98.9%</span><span class="d up">▲ 0.3%</span>
-                </div>
+                    '{:,.0f}'.format(stats.inventory_value|float) if stats.inventory_value else '—' }}</span></div>
+                <div class="kpi"><small>Reorder alerts</small><span class="v">{{ stats.reorder_count }}</span></div>
+                <div class="kpi"><small>Stock health</small><span class="v">{{ stats.stock_health }}%</span></div>
               </div>
               <div class="panel chart">
-                <h4>Demand · 30-day trend</h4>
-                <svg viewBox="0 0 560 210" role="img" aria-label="Demand trend chart">
+                <h3>Units out · last 12 months</h3>
+                <svg viewBox="0 0 560 210" role="img" aria-label="Monthly units out for the last 12 months"
+                  id="trendChart" data-series="{{ stats.series|tojson }}">
                   <defs>
-                    <linearGradient id="sg" x1="0" y1="0" x2="560" y2="0" gradientUnits="userSpaceOnUse">
-                      <stop stop-color="#38bdf8" />
-                      <stop offset=".55" stop-color="#818cf8" />
-                      <stop offset="1" stop-color="#c084fc" />
-                    </linearGradient>
                     <linearGradient id="ag" x1="0" y1="0" x2="0" y2="210" gradientUnits="userSpaceOnUse">
                       <stop stop-color="#38bdf8" stop-opacity=".28" />
                       <stop offset="1" stop-color="#38bdf8" stop-opacity="0" />
@@ -215,57 +197,69 @@
                     <line x1="0" y1="130" x2="560" y2="130" />
                     <line x1="0" y1="175" x2="560" y2="175" />
                   </g>
-                  <line class="now" x1="386" y1="14" x2="386" y2="196" />
-                  <text class="now-label" x="394" y="28">DEMAND TREND →</text>
-                  <path class="area" fill="url(#ag)"
-                    d="M0 158 C40 150 62 130 92 138 S152 172 192 152 S262 96 302 110 S362 68 402 84 S472 48 560 58 L560 210 0 210 Z" />
-                  <path class="line"
-                    d="M0 158 C40 150 62 130 92 138 S152 172 192 152 S262 96 302 110 S362 68 402 84 S472 48 560 58" />
-                  <circle cx="386" cy="80" r="4" fill="#7dd3fc" />
+                  <path class="area" fill="url(#ag)" d="" />
+                  <path class="line" d="" />
+                  {% if stats.dates %}
+                  {% for d in stats.dates %}
+                  <text class="x-lab" x="{{ '%.0f'|format(loop.index0 / (stats.dates|length - 1) * 560) }}" y="204"
+                    text-anchor="{{ 'start' if loop.index0 == 0 else ('end' if loop.last else 'middle') }}">{{ d }}</text>
+                  {% endfor %}
+                  {% endif %}
+                  {% if not stats.series or not stats.series|max %}
+                  <text class="chart-empty" x="280" y="110" text-anchor="middle">No movement data yet</text>
+                  {% endif %}
                 </svg>
               </div>
               <div class="panel">
-                <h4>Top SKUs · velocity watch</h4>
+                <h3>Top SKUs · velocity watch</h3>
                 <div class="sku"><span class="dot ok"></span>
                   <div class="s-main">
                     <div class="s-name">CARB-Fiber Rods 3K</div><span class="s-sub">210 u/day · DC-East</span>
                   </div>
-                  <div class="bar"><i style="--w:92%"></i></div>
+                  <div class="bar"><i style="--wn:.92"></i></div>
                 </div>
                 <div class="sku"><span class="dot ok"></span>
                   <div class="s-main">
                     <div class="s-name">AERO-14 Drone Kit</div><span class="s-sub">142 u/day · DC-West</span>
                   </div>
-                  <div class="bar"><i style="--w:76%"></i></div>
+                  <div class="bar"><i style="--wn:.76"></i></div>
                 </div>
                 <div class="sku"><span class="dot warn"></span>
                   <div class="s-main">
                     <div class="s-name">NIMH-9 Cell Pack</div><span class="s-sub">96 u/day · reorder in 2d</span>
                   </div>
-                  <div class="bar"><i style="--w:54%"></i></div>
+                  <div class="bar"><i style="--wn:.54"></i></div>
                 </div>
                 <div class="sku"><span class="dot crit"></span>
                   <div class="s-main">
                     <div class="s-name">HELIX-Bearing 12mm</div><span class="s-sub">31 u/day · 4d cover left</span>
                   </div>
-                  <div class="bar"><i style="--w:22%"></i></div>
+                  <div class="bar"><i style="--wn:.22"></i></div>
+                </div>
+              </div>
+              <div class="alerts">
+                <div class="alert warn">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+                    <path d="M12 9v4" />
+                    <path d="M12 17h.01" />
+                  </svg>
+                  {% if stats.reorder_count %}
+                  <span><b>{{ stats.reorder_count }}</b> SKUs at or below reorder point</span>
+                  {% else %}
+                  <span>All <b>{{ stats.total_skus }}</b> SKUs above reorder point</span>
+                  {% endif %}
+                </div>
+                <div class="alert">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M5 12h14m-6-6 6 6-6 6" />
+                  </svg>
+                  <span><b>{{ stats.open_pos }}</b> purchase orders approved or in transit</span>
                 </div>
               </div>
             </div>
-          </div>
-          <div class="f-chip glass c1" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-              stroke-linecap="round">
-              <path d="M4 12.5 9.5 18 20 6.5" />
-            </svg>
-            PO #4821 auto-drafted · carrying cost −6.2%
-          </div>
-          <div class="f-chip glass c2" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round">
-              <path d="M5 12h14m-6-6 6 6-6 6" />
-            </svg>
-            Rebalancing 1,240 units → DC-West
           </div>
         </div>
       </div>
@@ -274,25 +268,25 @@
     <!-- ================= METRICS ================= -->
     <section id="metrics" class="metrics">
       <div class="wrap">
-        <div class="m-band glass reveal">
+        <div class="m-band reveal">
           <div class="m-cell">
-            <div class="m-num" data-target="{{ stats.total_skus }}" data-suffix="+">0</div>
-            <div class="m-lab">SKUs tracked</div>
+            <div class="m-num" data-target="{{ stats.stock_health }}" data-suffix="%">0</div>
+            <div class="m-lab">Stock health</div>
           </div>
           <div class="m-cell">
-            <div class="m-num" data-target="{{ stats.warehouses }}">0</div>
-            <div class="m-lab">Warehouses</div>
+            <div class="m-num" data-target="{{ stats.reorder_count }}">0</div>
+            <div class="m-lab">At reorder point</div>
           </div>
           <div class="m-cell">
-            <div class="m-num" data-target="{{ '{:,}'.format(stats.movements) }}" data-suffix="+">0</div>
-            <div class="m-lab">Stock movements</div>
+            <div class="m-num" data-target="{{ stats.open_pos }}">0</div>
+            <div class="m-lab">Open POs</div>
           </div>
           <div class="m-cell">
-            <div class="m-num" data-target="{{ stats.suppliers }}">0</div>
-            <div class="m-lab">Suppliers</div>
+            <div class="m-num" data-target="{{ stats.units_today }}">0</div>
+            <div class="m-lab">Units moved today</div>
           </div>
         </div>
-        <p class="m-note reveal">Averages across production dataset &middot; updated live</p>
+        <p class="m-note reveal">Live totals from the production dataset &middot; rendered on page load</p>
       </div>
     </section>
 
@@ -300,42 +294,46 @@
     <section id="workflow">
       <div class="wrap">
         <div class="sec-head reveal" style="text-align:center">
-          <div class="kicker" style="justify-content:center">How it works</div>
-          <h2>Live in days,<br>not quarters</h2>
+          <h2>From raw movements<br>to purchase orders</h2>
         </div>
         <div class="steps">
           <div class="card step reveal" style="--d:0s">
             <div class="num">01</div>
-            <h3>Connect</h3>
-            <p>Connect your ERP, WMS, and sales channels. Historical data backfilled automatically.</p>
+            <h3>Ingest</h3>
+            <p>Load the production dataset: {{ '{:,}'.format(stats.movements) }} stock movements across {{
+              stats.warehouses }} warehouses. Schema, stored procedures, and ETL seed on first boot.</p>
           </div>
-          <div class="card step reveal" style="--d:.12s">
+          <div class="card step reveal" style="--d:.08s">
             <div class="num">02</div>
-            <h3>Calibrate</h3>
-            <p>The AI learns your demand patterns and supplier lead times from history, then simulates policies against
-              real constraints.</p>
+            <h3>Alert</h3>
+            <p>Reorder-point alerts fire when stock dips below its threshold, ranked by deficit across every
+              warehouse.</p>
+          </div>
+          <div class="card step reveal" style="--d:.16s">
+            <div class="num">03</div>
+            <h3>Optimize</h3>
+            <p>EOQ per SKU from demand, order cost, and holding cost, read off the interactive 3D sensitivity
+              surface.</p>
           </div>
           <div class="card step reveal" style="--d:.24s">
-            <div class="num">03</div>
-            <h3>Automate</h3>
-            <p>Replenishment and rebalancing run on autopilot. Humans approve exceptions; everything else just flows.
-            </p>
+            <div class="num">04</div>
+            <h3>Act</h3>
+            <p>Draft purchase orders and rebalancing moves; managers approve exceptions from the dashboard.</p>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ================= QUOTES / INSIGHTS ================= -->
-    <section id="quotes" style="padding-top:0">
+    <!-- ================= EOQ WORKED EXAMPLE ================= -->
+    <section id="eoq" style="padding-top:0">
       <div class="wrap">
-        <div class="q-grid">
-          <div class="card quote reveal">
-            <span class="q-mark">"</span>
-            <p>Every SKU has a story. InventoryLogix reads it — <span class="grad">before it becomes a stockout.</span>
-            </p>
-            <div class="q-who"><span class="avatar">IL</span>
-              <div><b>InventoryLogix AI</b><span>Powered by proprietary predictive analytics</span></div>
-            </div>
+        <div class="eoq-card reveal">
+          <div class="eoq-formula">Q<sup>*</sup> = &radic;(2DS / H)</div>
+          <div class="eoq-copy">
+            <h3>The reorder quantity, worked through</h3>
+            <p>Annual demand &times; order cost, over holding cost, solved per SKU. Example: D = 4,200 units/yr,
+              S = $45 per order, H = $2.10 per unit/yr &rarr; <b>Q* &asymp; 424 units</b>. These are illustrative
+              values; the calculator runs on your own numbers.</p>
           </div>
         </div>
       </div>
@@ -344,12 +342,19 @@
     <!-- ================= CTA ================= -->
     <section id="cta" style="padding-top:0">
       <div class="wrap">
-        <div class="glass reveal">
-          <div class="kicker" style="justify-content:center">Early access</div>
+        <div class="cta-panel reveal">
           <h2>Stop firefighting stockouts.</h2>
-          <p class="sub" style="margin:0 auto">Join operations teams running leaner, faster, and smarter with
-            InventoryLogix.</p>
-          <p class="cta-note">Free for your first 500 SKUs · No credit card · SOC 2 Type II</p>
+          <p class="sub" style="margin:0 auto">Start on the demo dataset in under a minute: registration opens a
+            viewer account, promoted by an admin when you're ready to write.</p>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="{{ url_for('auth.register') }}">Get started free
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            </a>
+            <a class="btn btn-ghost" href="{{ url_for('auth.login') }}">Log in</a>
+          </div>
+          <p class="cta-note">No credit card &middot; read-only until promoted &middot; demo data included</p>
         </div>
       </div>
     </section>
@@ -369,16 +374,8 @@
     </div>
   </footer>
 
-  <div class="toast glass" id="toast" role="status" aria-live="polite">
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"
-      stroke-linecap="round">
-      <path d="M4 12.5 9.5 18 20 6.5" />
-    </svg>
-    <span id="toastMsg">Done</span>
-  </div>
-
   <!-- Shared Three.js background -->
-  <script type="module" src="{{ url_for('static', filename='js/auth-bg.js') }}?v=1261c4ce"></script>
+  <script type="module" src="{{ url_for('static', filename='js/auth-bg.js') }}?v=62d323eb"></script>
 
   <!-- Landing page interactions -->
   <script nonce="{{ csp_nonce }}">
@@ -389,8 +386,15 @@
       const nav = $('#nav');
       addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 24), { passive: true });
 
-      $('#menuBtn').addEventListener('click', () => nav.classList.toggle('open'));
-      $$('#navLinks a, #navLinks .btn').forEach(a => a.addEventListener('click', () => nav.classList.remove('open')));
+      const menuBtn = $('#menuBtn');
+      menuBtn.addEventListener('click', () => {
+        const open = nav.classList.toggle('open');
+        menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      $$('#navLinks a, #navLinks .btn').forEach(a => a.addEventListener('click', () => {
+        nav.classList.remove('open');
+        menuBtn.setAttribute('aria-expanded', 'false');
+      }));
 
       requestAnimationFrame(() => $$('[data-anim]').forEach((el, i) => {
         el.style.transitionDelay = (i * 90) + 'ms';
@@ -403,14 +407,15 @@
       $$('.reveal').forEach(el => io.observe(el));
 
       // Counter animation for metrics
+      const fmt = (v, dec) => dec ? v.toFixed(dec) : Math.round(v).toLocaleString('en-US');
       const count = el => {
         const end = parseFloat(el.dataset.target), dec = +(el.dataset.decimals || 0);
         const suf = el.dataset.suffix || '', pre = el.dataset.prefix || '';
         const t0 = performance.now(), D = 1600;
-        if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = pre + end.toFixed(dec) + suf; return; }
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = pre + fmt(end, dec) + suf; return; }
         const step = n => {
           const p = Math.min(1, (n - t0) / D), e = 1 - Math.pow(1 - p, 3);
-          el.textContent = pre + (end * e).toFixed(dec) + suf;
+          el.textContent = pre + fmt(end * e, dec) + suf;
           if (p < 1) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
@@ -420,12 +425,25 @@
       }), { threshold: .6 });
       $$('.m-num').forEach(el => io2.observe(el));
 
-      // Feature card hover tracking for radial gradient
-      $$('.feature').forEach(c => c.addEventListener('mousemove', e => {
-        const r = c.getBoundingClientRect();
-        c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-        c.style.setProperty('--my', (e.clientY - r.top) + 'px');
-      }));
+      // Real 12-month movement series drawn from stats
+      const svg = $('#trendChart');
+      if (svg) {
+        const s = JSON.parse(svg.dataset.series || '[]');
+        const ok = s.length > 0 && s.some(v => v > 0);
+        if (ok) {
+          const min = Math.min(...s), max = Math.max(...s);
+          const span = (max - min) || 1;
+          const d = s.map((v, i) => {
+            const x = s.length > 1 ? (i / (s.length - 1)) * 560 : 280;
+            const y = 196 - ((v - min) / span) * 170;
+            return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+          }).join(' ');
+          svg.querySelector('.line').setAttribute('d', d);
+          svg.querySelector('.area').setAttribute('d', d + ' L560 210 L0 210 Z');
+          const empty = svg.querySelector('.chart-empty');
+          if (empty) empty.style.display = 'none';
+        }
+      }
 
       // Stage 3D tilt effect
       const stage = $('#stage');
@@ -437,12 +455,6 @@
         });
         stage.addEventListener('mouseleave', () => stage.style.transform = '');
       }
-
-      // Chart line animation
-      requestAnimationFrame(() => {
-        $$('.chart .line').forEach(l => l.classList.add('in'));
-        $$('.chart .area').forEach(a => a.classList.add('in'));
-      });
 
       // Theme init from localStorage
       const saved = localStorage.getItem('stockflow-theme') || localStorage.getItem('theme') || 'dark';

@@ -129,7 +129,6 @@ def test_admin_nav_links_hidden_from_non_admin(app):
     assert "Settings" in manager_body
     assert "User Management" not in manager_body
     assert "Backup & Restore" not in manager_body
-    assert "System Config" not in manager_body
 
     # Viewer: no Administration section at all
     viewer_body = _session_client(app, "viewer").get("/").get_data(as_text=True)
@@ -145,7 +144,6 @@ def test_admin_nav_links_hidden_from_non_admin(app):
     assert "Settings" in admin_body
     assert "User Management" in admin_body
     assert "Backup & Restore" in admin_body
-    assert "System Config" in admin_body
 
 
 # ── Test 4 / Task 3: activityChart null guard ──────────────────────────
@@ -422,7 +420,6 @@ def test_destructive_forms_have_data_confirm():
         "ui.delete_supplier",             # existing inline onsubmit
         "admin_backup.restore",           # existing inline onclick
         "admin_backup.delete",            # existing inline onclick
-        "admin_system_config.delete",     # existing inline onclick
         "notification_center.delete_notification",  # existing inline onclick
         "admin_audit_report.delete",      # existing inline onclick
         "ui.update_po_status",            # existing inline onchange confirm

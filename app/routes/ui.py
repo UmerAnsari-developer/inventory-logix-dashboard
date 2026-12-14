@@ -15,7 +15,7 @@ from flask import Blueprint, Response, abort, current_app, flash, g, jsonify, re
 from flask_login import current_user, login_required
 
 from ..extensions import limiter
-from ..security import WRITE_ROLES, write_roles_required
+from ..security import WRITE_ROLES, is_unique_violation, write_roles_required
 
 from ..database import get_cursor
 from ..utils.idempotency import idempotent
@@ -544,8 +544,13 @@ def auto_draft_pos():
 
     created = 0
     skipped = 0
+    no_supplier = 0
     for product in alerts:
         if int(product.get("on_order") or 0) > 0:
+            continue
+        if not product.get("supplier_id"):
+            # purchase_orders.supplier_id is NOT NULL — skip instead of 500.
+            no_supplier += 1
             continue
         eoq = calculate_eoq(product.get("demand_rate"), product.get("ordering_cost"),
                             product.get("holding_cost"))
@@ -555,9 +560,9 @@ def auto_draft_pos():
         demand = float(product.get("demand_rate") or 0)
         if demand > 0:
             demand_cap = int(round(demand / 2))
-            qty = min(qty, demand_cap)
+            qty = max(1, min(qty, demand_cap))
         po_number = f"AUTO-{date.today():%Y%m%d}-{product['sku']}"
-        # DB-027: wrap all three statements in one transaction per SKU; catch POError
+        # DB-027: wrap all three statements in one transaction per SKU
         try:
             with get_cursor(commit=True) as cur:
                 cur.execute(
@@ -568,8 +573,10 @@ def auto_draft_pos():
                 cur.execute("SELECT sp_product_set_on_order(%s, %s)", (product["id"], qty))
                 # DB-068: trg_po_audit logs po_created with GUC attribution — no explicit call.
             created += 1
-        except POError as exc:
+        except Exception as exc:
             # Duplicate po_number on same-day re-run — skip this SKU
+            if not is_unique_violation(exc):
+                raise
             skipped += 1
             continue
     cache_bust_purchase_orders()
@@ -577,6 +584,8 @@ def auto_draft_pos():
         flash(f"Auto-reorder drafted {created} purchase order(s) for critical stock", "success")
     if skipped:
         flash(f"Skipped {skipped} item(s) (PO already exists for today)", "warning")
+    if no_supplier:
+        flash(f"Skipped {no_supplier} item(s) (no supplier assigned)", "warning")
     return redirect(url_for("ui.reorder_alerts"))
 
 
@@ -588,6 +597,10 @@ def mark_ordered(product_id: int):
     product = ProductRepository.find(product_id)
     if not product:
         flash("Product not found", "error")
+        return redirect(url_for("ui.reorder_alerts"))
+    if not product.get("supplier_id"):
+        # purchase_orders.supplier_id is NOT NULL — flash instead of 500.
+        flash(f"{product['sku']} has no supplier assigned — set one before ordering", "error")
         return redirect(url_for("ui.reorder_alerts"))
     from ..utils import calculate_eoq
     eoq = calculate_eoq(product.get("demand_rate"), product.get("ordering_cost"), product.get("holding_cost"))
@@ -604,8 +617,12 @@ def mark_ordered(product_id: int):
             )
             cur.execute("SELECT sp_product_set_on_order(%s, %s)", (product_id, qty))
             # DB-068: trg_po_audit logs po_created with GUC attribution — no explicit call.
-    except POError as exc:
-        flash(str(exc), "error")
+    except Exception as exc:
+        if is_unique_violation(exc):
+            flash(f"PO {po_number} already exists for {product['sku']} — skipped", "warning")
+        else:
+            current_app.logger.exception("Failed to create PO for %s", product["sku"])
+            flash("Failed to create purchase order", "error")
         return redirect(url_for("ui.reorder_alerts"))
     cache_bust_purchase_orders()
     flash(f"PO {po_number} created for {product['sku']}: {qty} units on order", "success")
@@ -839,6 +856,178 @@ def delete_supplier(supplier_id: int):
     return redirect(url_for("ui.suppliers"))
 
 
+def _last_12_month_labels() -> list[str]:
+    current = date.today().replace(day=1)
+    labels = []
+    for offset in range(11, -1, -1):
+        month_index = current.year * 12 + current.month - 1 - offset
+        labels.append(f"{month_index // 12}-{month_index % 12 + 1:02d}")
+    return labels
+
+
+def _load_supplier_analytics() -> dict:
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            SELECT COUNT(*) AS supplier_count,
+                   COALESCE(SUM(s.spend_amount), 0)::float AS total_spend,
+                   COALESCE(AVG(s.reliability), 0)::float AS avg_reliability,
+                   COALESCE(AVG(s.lead_days), 0)::float AS avg_lead_days,
+                   COUNT(*) FILTER (WHERE s.reliability < 88) AS at_risk,
+                   (SELECT COUNT(*) FROM products p
+                    WHERE p.deleted_at IS NULL AND p.supplier_id IS NOT NULL)
+                       AS product_coverage,
+                   (SELECT COUNT(DISTINCT p.supplier_id) FROM products p
+                    WHERE p.deleted_at IS NULL AND p.supplier_id IS NOT NULL)
+                       AS active_suppliers,
+                   (SELECT COALESCE(SUM(po.quantity * po.unit_cost), 0)::float
+                    FROM purchase_orders po
+                    WHERE po.deleted_at IS NULL
+                      AND po.status IN ('draft', 'approved', 'in_transit'))
+                       AS open_po_value
+            FROM suppliers s
+            WHERE s.deleted_at IS NULL
+            """
+        )
+        kpis = dict(cur.fetchone())
+        cur.execute(
+            """
+            WITH product_stats AS (
+                SELECT supplier_id, COUNT(*) AS product_count
+                FROM products WHERE deleted_at IS NULL GROUP BY supplier_id
+            ), po_stats AS (
+                SELECT supplier_id,
+                       COUNT(*) FILTER (WHERE status IN ('draft', 'approved', 'in_transit')) AS open_pos,
+                       COUNT(*) FILTER (WHERE status = 'received') AS received_pos,
+                       MAX(created_at)::date AS last_po_date
+                FROM purchase_orders WHERE deleted_at IS NULL GROUP BY supplier_id
+            ), receipt_stats AS (
+                SELECT po.supplier_id,
+                       COUNT(*) FILTER (WHERE po.eta_date IS NOT NULL) AS with_eta,
+                       COUNT(*) FILTER (
+                           WHERE po.eta_date IS NOT NULL
+                             AND gr.last_received_at::date <= po.eta_date
+                       ) AS on_time
+                FROM purchase_orders po
+                JOIN (
+                    SELECT po_id, MAX(received_at) AS last_received_at
+                    FROM goods_receipts GROUP BY po_id
+                ) gr ON gr.po_id = po.id
+                WHERE po.deleted_at IS NULL AND po.status = 'received'
+                GROUP BY po.supplier_id
+            )
+            SELECT s.id, s.name, s.location, s.lead_days,
+                   s.reliability::float, s.spend_amount::float,
+                   COALESCE(ps.product_count, 0) AS product_count,
+                   COALESCE(po.open_pos, 0) AS open_pos,
+                   COALESCE(po.received_pos, 0) AS received_pos,
+                   po.last_po_date,
+                   COALESCE(ROUND(
+                       100.0 * rs.on_time / NULLIF(rs.with_eta, 0), 1
+                   ), 0)::float AS on_time_pct
+            FROM suppliers s
+            LEFT JOIN product_stats ps ON ps.supplier_id = s.id
+            LEFT JOIN po_stats po ON po.supplier_id = s.id
+            LEFT JOIN receipt_stats rs ON rs.supplier_id = s.id
+            WHERE s.deleted_at IS NULL
+            ORDER BY s.spend_amount DESC NULLS LAST, s.name
+            """
+        )
+        supplier_rows = [dict(row) for row in cur.fetchall()]
+        cur.execute(
+            """
+            SELECT COALESCE(p.category, 'Uncategorized') AS category,
+                   COALESCE(SUM(po.quantity * po.unit_cost), 0)::float AS spend,
+                   COUNT(DISTINCT p.id) AS product_count
+            FROM products p
+            LEFT JOIN purchase_orders po ON po.product_id = p.id
+                                      AND po.deleted_at IS NULL
+            WHERE p.deleted_at IS NULL
+            GROUP BY COALESCE(p.category, 'Uncategorized')
+            ORDER BY spend DESC, product_count DESC, category
+            LIMIT 10
+            """
+        )
+        top_category_rows = [dict(row) for row in cur.fetchall()]
+        cur.execute(
+            """
+            SELECT TO_CHAR(created_at, 'YYYY-MM') AS label,
+                   SUM(quantity * unit_cost)::float AS value
+            FROM purchase_orders
+            WHERE deleted_at IS NULL
+              AND created_at >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months'
+              AND created_at < DATE_TRUNC('month', CURRENT_DATE) + INTERVAL '1 month'
+            GROUP BY label
+            """
+        )
+        trend = {row["label"]: float(row["value"]) for row in cur.fetchall()}
+        cur.execute(
+            """
+            SELECT COALESCE(NULLIF(location, ''), 'Unknown') AS location,
+                   COUNT(*) AS supplier_count
+            FROM suppliers WHERE deleted_at IS NULL
+            GROUP BY COALESCE(NULLIF(location, ''), 'Unknown')
+            ORDER BY supplier_count DESC, location LIMIT 8
+            """
+        )
+        location_rows = list(cur.fetchall())
+
+    for key in ("supplier_count", "active_suppliers", "at_risk", "product_coverage"):
+        kpis[key] = int(kpis[key] or 0)
+    for key in ("total_spend", "avg_reliability", "avg_lead_days", "open_po_value"):
+        kpis[key] = round(float(kpis[key] or 0), 2)
+    at_risk_rows = sorted(
+        (r for r in supplier_rows if r["reliability"] < 88 or r["lead_days"] > 20),
+        key=lambda r: (r["reliability"], -r["lead_days"], r["name"]),
+    )[:10]
+    spend_top = sorted(supplier_rows, key=lambda r: r["spend_amount"] or 0, reverse=True)[:12]
+    coverage = sorted(supplier_rows, key=lambda r: r["product_count"], reverse=True)[:12]
+    month_labels = _last_12_month_labels()
+    chart_data = {
+        "spend_top": {
+            "labels": [r["name"] for r in spend_top],
+            "values": [round(float(r["spend_amount"] or 0), 2) for r in spend_top],
+        },
+        "reliability_bands": {
+            "labels": ["95-100", "90-94", "80-89", "<80"],
+            "values": [
+                sum(r["reliability"] >= 95 for r in supplier_rows),
+                sum(90 <= r["reliability"] < 95 for r in supplier_rows),
+                sum(80 <= r["reliability"] < 90 for r in supplier_rows),
+                sum(r["reliability"] < 80 for r in supplier_rows),
+            ],
+        },
+        "lead_time_bands": {
+            "labels": ["0-7", "8-14", "15-21", "22+"],
+            "values": [
+                sum(r["lead_days"] <= 7 for r in supplier_rows),
+                sum(8 <= r["lead_days"] <= 14 for r in supplier_rows),
+                sum(15 <= r["lead_days"] <= 21 for r in supplier_rows),
+                sum(r["lead_days"] >= 22 for r in supplier_rows),
+            ],
+        },
+        "spend_trend": {
+            "labels": month_labels,
+            "values": [round(trend.get(label, 0), 2) for label in month_labels],
+        },
+        "location_mix": {
+            "labels": [r["location"] for r in location_rows],
+            "values": [int(r["supplier_count"]) for r in location_rows],
+        },
+        "coverage": {
+            "labels": [r["name"] for r in coverage],
+            "values": [int(r["product_count"]) for r in coverage],
+        },
+    }
+    return {
+        "kpis": kpis,
+        "supplier_rows": supplier_rows,
+        "at_risk_rows": at_risk_rows,
+        "top_category_rows": top_category_rows,
+        "chart_data": chart_data,
+    }
+
+
 @ui_bp.route("/purchase-orders", methods=["GET"])
 @login_required
 def purchase_orders():
@@ -1029,6 +1218,199 @@ def receive_po(po_id: int):
     cache_bust_purchase_orders()
     
     return redirect(url_for("ui.purchase_orders"))
+
+
+def _load_procurement_analytics() -> dict:
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            SELECT po.po_number, s.name AS supplier_name,
+                   p.name AS product_name, p.sku, po.status,
+                   po.quantity, COALESCE(po.received_quantity, 0) AS received_quantity,
+                   po.unit_cost::float, (po.quantity * po.unit_cost)::float AS value,
+                   po.created_at, po.eta_date, gr.received_at,
+                   CURRENT_DATE - po.created_at::date AS age_days,
+                   po.status IN ('draft', 'approved', 'in_transit') AS is_open
+            FROM purchase_orders po
+            LEFT JOIN suppliers s ON s.id = po.supplier_id
+            LEFT JOIN products p ON p.id = po.product_id
+            LEFT JOIN (
+                SELECT po_id, MAX(received_at) AS received_at
+                FROM goods_receipts GROUP BY po_id
+            ) gr ON gr.po_id = po.id
+            WHERE po.deleted_at IS NULL
+            ORDER BY po.created_at DESC, po.id DESC
+            """
+        )
+        all_po_rows = [dict(row) for row in cur.fetchall()]
+        cur.execute(
+            """
+            SELECT po.po_number, s.name AS supplier_name, gr.quantity,
+                   gr.received_at, u.username AS received_by_name,
+                   gr.notes, gr.location
+            FROM goods_receipts gr
+            JOIN purchase_orders po ON po.id = gr.po_id AND po.deleted_at IS NULL
+            LEFT JOIN suppliers s ON s.id = po.supplier_id
+            JOIN users u ON u.id = gr.received_by
+            ORDER BY gr.received_at DESC, gr.id DESC
+            """
+        )
+        all_receipt_rows = [dict(row) for row in cur.fetchall()]
+
+    statuses = ["draft", "approved", "in_transit", "received", "cancelled"]
+    status_counts = {status: 0 for status in statuses}
+    for row in all_po_rows:
+        status_counts[row["status"]] = status_counts.get(row["status"], 0) + 1
+    po_total = len(all_po_rows)
+    open_pos = sum(status_counts[status] for status in statuses[:3])
+    open_value = sum(row["value"] for row in all_po_rows if row["is_open"])
+    received_value = sum(row["value"] for row in all_po_rows if row["status"] == "received")
+    total_value = sum(row["value"] for row in all_po_rows)
+    cycles = [
+        (row["received_at"] - row["created_at"]).total_seconds() / 86400
+        for row in all_po_rows
+        if row["status"] == "received" and row["received_at"]
+    ]
+    received_with_eta = [
+        row for row in all_po_rows
+        if row["status"] == "received" and row["eta_date"]
+    ]
+    on_time = sum(
+        bool(row["received_at"])
+        and row["received_at"].date() <= row["eta_date"]
+        for row in received_with_eta
+    )
+    kpis = {
+        "po_total": po_total,
+        "draft_pos": status_counts["draft"],
+        "approved_pos": status_counts["approved"],
+        "in_transit_pos": status_counts["in_transit"],
+        "received_pos": status_counts["received"],
+        "open_pos": open_pos,
+        "open_value": round(open_value, 2),
+        "received_value": round(received_value, 2),
+        "total_value": round(total_value, 2),
+        "avg_po_value": round(total_value / po_total, 2) if po_total else 0,
+        "avg_cycle_days": round(sum(cycles) / len(cycles), 1) if cycles else 0,
+        "on_time_pct": round(100 * on_time / len(received_with_eta), 1)
+        if received_with_eta else 0,
+        "receipt_count": len(all_receipt_rows),
+        "qty_ordered": sum(int(row["quantity"]) for row in all_po_rows),
+        "qty_received": sum(int(row["received_quantity"]) for row in all_po_rows),
+    }
+
+    status_rows = []
+    for status in statuses:
+        rows = [row for row in all_po_rows if row["status"] == status]
+        count = len(rows)
+        status_rows.append({
+            "status": status,
+            "count": count,
+            "value": round(sum(row["value"] for row in rows), 2),
+            "pct": round(100 * count / po_total, 1) if po_total else 0,
+            "avg_age_days": round(sum(row["age_days"] for row in rows) / count, 1)
+            if count else 0,
+        })
+
+    open_po_rows = sorted(
+        (row for row in all_po_rows if row["is_open"]),
+        key=lambda row: (row["eta_date"] or date.max, row["po_number"]),
+    )
+    products: dict[tuple, dict] = {}
+    suppliers: dict[str, float] = {}
+    for row in all_po_rows:
+        key = (row["product_name"] or "Unknown product", row["sku"] or "")
+        if key not in products:
+            products[key] = {
+                "product_name": key[0], "sku": key[1],
+                "po_count": 0, "qty": 0, "value": 0.0,
+            }
+        products[key]["po_count"] += 1
+        products[key]["qty"] += int(row["quantity"])
+        products[key]["value"] += row["value"]
+        supplier_name = row["supplier_name"] or "Unknown supplier"
+        suppliers[supplier_name] = suppliers.get(supplier_name, 0) + row["value"]
+    top_product_rows = sorted(
+        products.values(), key=lambda row: row["value"], reverse=True
+    )[:10]
+    for row in top_product_rows:
+        row["value"] = round(row["value"], 2)
+    top_suppliers = sorted(suppliers.items(), key=lambda item: item[1], reverse=True)[:10]
+
+    month_labels = _last_12_month_labels()
+    monthly_values = {label: 0.0 for label in month_labels}
+    monthly_counts = {label: 0 for label in month_labels}
+    for row in all_po_rows:
+        label = row["created_at"].strftime("%Y-%m")
+        if label in monthly_values:
+            monthly_values[label] += row["value"]
+            monthly_counts[label] += 1
+    receipt_counts = {label: 0 for label in month_labels}
+    for row in all_receipt_rows:
+        label = row["received_at"].strftime("%Y-%m")
+        if label in receipt_counts:
+            receipt_counts[label] += 1
+    cycle_rows = [
+        row for row in all_po_rows
+        if row["status"] == "received" and row["eta_date"] and row["received_at"]
+    ][:10]
+    value_bands = [0, 0, 0, 0, 0]
+    for row in all_po_rows:
+        value = row["value"]
+        if value < 25000:
+            band = 0
+        elif value < 50000:
+            band = 1
+        elif value < 100000:
+            band = 2
+        elif value < 250000:
+            band = 3
+        else:
+            band = 4
+        value_bands[band] += 1
+    chart_data = {
+        "status_mix": {
+            "labels": statuses,
+            "values": [status_counts[status] for status in statuses],
+        },
+        "monthly_value": {
+            "labels": month_labels,
+            "values": [round(monthly_values[label], 2) for label in month_labels],
+        },
+        "monthly_count": {
+            "labels": month_labels,
+            "values": [monthly_counts[label] for label in month_labels],
+        },
+        "top_suppliers": {
+            "labels": [name for name, _ in top_suppliers],
+            "values": [round(value, 2) for _, value in top_suppliers],
+        },
+        "value_bands": {
+            "labels": ["<25k", "25-50k", "50-100k", "100-250k", "250k+"],
+            "values": value_bands,
+        },
+        "receipt_trend": {
+            "labels": month_labels,
+            "values": [receipt_counts[label] for label in month_labels],
+        },
+        "cycle_time": {
+            "labels": [row["po_number"] for row in cycle_rows],
+            "eta": [(row["eta_date"] - row["created_at"].date()).days for row in cycle_rows],
+            "actual": [
+                round((row["received_at"] - row["created_at"]).total_seconds() / 86400, 1)
+                for row in cycle_rows
+            ],
+        },
+    }
+    return {
+        "kpis": kpis,
+        "status_rows": status_rows,
+        "po_rows": all_po_rows[:100],
+        "open_po_rows": open_po_rows,
+        "receipt_rows": all_receipt_rows[:50],
+        "top_product_rows": top_product_rows,
+        "chart_data": chart_data,
+    }
 
 
 @ui_bp.route("/warehouses")
@@ -2313,6 +2695,11 @@ def reports():
             # --- Warehouse SKU count + stock status per warehouse ---
             # Already computed above as part of warehouse_breakdown
 
+            # --- Supplier & Procurement Analytics (unfiltered, full-data views) ---
+            # Use existing cached functions with their own cache keys (analytics:suppliers, analytics:procurement)
+            supplier_analytics = api_cache.get_or_set("analytics:suppliers", _load_supplier_analytics)
+            procurement_analytics = api_cache.get_or_set("analytics:procurement", _load_procurement_analytics)
+
         report_data = {
             "status": {
                 "labels": ["Healthy", "Low stock", "Critical", "Out of stock"],
@@ -2489,6 +2876,20 @@ def reports():
             "po_monthly_trend": po_monthly_trend,
             "supplier_lead_times": supplier_lead_times,
             "warehouse_stock_status": warehouse_stock_status,
+            # Supplier Analytics (full data, unfiltered)
+            "supplier_kpis": supplier_analytics["kpis"],
+            "supplier_rows": supplier_analytics["supplier_rows"],
+            "at_risk_rows": supplier_analytics["at_risk_rows"],
+            "top_category_rows": supplier_analytics["top_category_rows"],
+            "supplier_chart_data": supplier_analytics["chart_data"],
+            # Procurement Analytics (full data, unfiltered)
+            "procurement_kpis": procurement_analytics["kpis"],
+            "status_rows": procurement_analytics["status_rows"],
+            "po_rows": procurement_analytics["po_rows"],
+            "open_po_rows": procurement_analytics["open_po_rows"],
+            "receipt_rows": procurement_analytics["receipt_rows"],
+            "top_product_rows": procurement_analytics["top_product_rows"],
+            "procurement_chart_data": procurement_analytics["chart_data"],
         }
         return template_context
 
@@ -2541,13 +2942,7 @@ def monitoring():
     def _load():
         def _fetch_all(sql, params=(), timeout_ms=None):
             """One query per transaction with isolated errors — one slow or
-            failing monitor query (sp_monitor_user_activity_summary hits the
-            60s statement_timeout on the dev DB) must not hide the other
-            sections, least of all the etl_warehouse_state read that F4
-            depends on. commit=True ends each transaction so a per-query
-            set_config timeout cannot leak into the next query.
-            # ponytail: 5s per-query cap masks a slow sp_monitor_* — optimize
-            # the procedure in procedures.sql when the cap starts biting.
+            failing monitor query must not hide the other sections.
             """
             try:
                 with get_cursor(commit=True) as cur:
@@ -2561,13 +2956,16 @@ def monitoring():
             except Exception:
                 return []
 
+        # Clean stale sessions first (cheap with partial index)
+        _fetch_all("SELECT cleanup_stale_sessions(24)", timeout_ms=5000)
+
         active_sessions = _fetch_all(
-            "SELECT * FROM sp_monitor_active_sessions()", timeout_ms=5000
+            "SELECT * FROM sp_monitor_active_sessions(100)", timeout_ms=5000
         )
         login_history = _fetch_all("SELECT * FROM sp_monitor_login_history(30)", timeout_ms=5000)
         signup_history = _fetch_all("SELECT * FROM sp_monitor_signup_history(30)", timeout_ms=5000)
         user_summary = _fetch_all(
-            "SELECT * FROM sp_monitor_user_activity_summary()", timeout_ms=5000
+            "SELECT * FROM sp_monitor_user_activity_summary(50)", timeout_ms=5000
         )
         daily_logins = _fetch_all("SELECT * FROM sp_monitor_daily_logins(30)", timeout_ms=5000)
         # No timeout cap here: this tiny read must always run so a dead
@@ -2765,7 +3163,7 @@ def _landing_stats():
 
             cur.execute("SELECT COUNT(*) AS c FROM suppliers WHERE deleted_at IS NULL")
             stats["suppliers"] = int(cur.fetchone()["c"] or 0)
-            cur.execute("SELECT COUNT(*) AS c FROM warehouses")
+            cur.execute("SELECT COUNT(DISTINCT warehouse) AS c FROM products WHERE warehouse IS NOT NULL")
             stats["warehouses"] = int(cur.fetchone()["c"] or 0)
             cur.execute(
                 "SELECT COALESCE(SUM(quantity), 0) AS units FROM movements "

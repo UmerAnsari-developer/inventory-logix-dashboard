@@ -24,9 +24,9 @@ const THEMES = {
     waveScanGlow: '#3a7bd5',
     particleColor: 0x3a7bd5,
     lineColor: 0x5a9fd4,
-    glow1: 'rgba(58, 123, 213, .5)',
-    glow2: 'rgba(74, 110, 241, .42)',
-    glow3: 'rgba(120, 90, 247, .3)',
+    glow1: 'rgba(58, 123, 213, .4)',
+    glow2: 'rgba(146, 64, 14, .28)',
+    glow3: 'rgba(180, 83, 9, .22)',
     horizon: 'rgba(74, 144, 217, .55)',
     dustColor: 0x5a9fd4,
     dimColor: '#f0f4fa',
@@ -40,9 +40,9 @@ const THEMES = {
     waveScanGlow: '#12a5e9',
     particleColor: 0x9bd9ff,
     lineColor: 0x5eead4,
-    glow1: 'rgba(14,165,233,.5)',
-    glow2: 'rgba(99,102,241,.42)',
-    glow3: 'rgba(168,85,247,.3)',
+    glow1: 'rgba(14,165,233,.42)',
+    glow2: 'rgba(201,116,58,.34)',
+    glow3: 'rgba(180,83,9,.26)',
     horizon: 'rgba(125,211,252,.65)',
     dustColor: 0x8fd6ff,
     dimColor: '#04070f',
@@ -300,7 +300,7 @@ if (isNonLanding) {
       net.material.opacity = .85 * (1 - sp * .7);
       lines.material.opacity = .16 * (1 - sp * .7);
       dust.material.opacity = .4 * (1 - sp * .7);
-      glows.forEach(g => g.m.material.opacity = 1 - sp * .75);
+      glows.forEach(g => g.m.material.opacity = .6 * (1 - sp * .75));
       horizon.material.opacity = 1 - sp * .75;
       scrim = sp * .34;
 

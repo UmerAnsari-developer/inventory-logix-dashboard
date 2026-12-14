@@ -3,44 +3,18 @@
 {% block title %}Purchase Orders{% endblock %}
 {% block content %}
 <section>
-  <div class="page-heading"><div><div class="eyebrow">Procurement</div><h1>Purchase Orders</h1></div></div>
-
-  {% if current_user.role in ['admin', 'manager'] %}
-  <article class="panel" style="margin-bottom: 24px;">
-    <div class="panel-header"><div class="panel-title">Create purchase order</div><div class="panel-caption">Raise a new PO against a supplier and product</div></div>
-    <div class="panel-content">
-      <form method="post" class="supplier-add-form" novalidate>
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-        <input type="hidden" name="idempotency_key" value="" />
-        <div class="form-grid">
-          <label><span>Supplier *</span>
-            <select name="supplier_id" required>
-              <option value="">— select supplier —</option>
-              {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
-            </select></label>
-          <label><span>Product *</span>
-            <select name="product_id" required>
-              <option value="">— select product —</option>
-              {% for p in products %}<option value="{{ p.id }}">{{ p.sku }} · {{ p.name }}</option>{% endfor %}
-            </select></label>
-          <label><span>Quantity *</span><input type="number" name="quantity" min="1" value="10" required></label>
-          <label><span>Unit cost *</span><input type="number" step="0.01" name="unit_cost" min="0.01" value="0" required></label>
-          <label><span>Status</span>
-            <select name="status">
-              <option value="draft" selected>Draft</option>
-              <option value="approved">Approved</option>
-              <option value="in_transit">In transit</option>
-              
-            </select></label>
-          <label><span>ETA date</span><input type="date" name="eta_date" value="{{ today }}"></label>
-        </div>
-        <div class="form-actions">
-          <button class="btn btn-primary" type="submit">Create purchase order</button>
-        </div>
-      </form>
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">Procurement</div>
+      <h1>Purchase Orders</h1>
+      <p class="heading-note">Raise, track and receive purchase orders across every supplier</p>
     </div>
-  </article>
-  {% endif %}
+    <div class="page-actions">
+      {% if current_user.role in ['admin', 'manager'] %}
+      <button type="button" class="btn btn-primary" data-modal-open="po-form-modal">+ Create purchase order</button>
+      {% endif %}
+    </div>
+  </div>
 
   <div class="kanban-grid">
     {% for label, status in [('Draft','draft'),('Approved','approved'),('In transit','in_transit'),('Received','received')] %}
@@ -67,7 +41,7 @@
             </select>
           </form>
           {% if po.status == 'in_transit' %}
-          <button type="button" class="btn btn-primary btn-sm receive-btn" 
+          <button type="button" class="btn btn-primary btn-sm receive-btn"
                   data-po-id="{{ po.id }}"
                   data-po-number="{{ po.po_number }}"
                   data-outstanding="{{ po.quantity - (po.received_quantity or 0) }}"
@@ -86,6 +60,51 @@
     {% endfor %}
   </div>
 </section>
+
+{# ===== CREATE PURCHASE ORDER MODAL (centered) ===== #}
+{% if current_user.role in ['admin', 'manager'] %}
+<div class="modal-backdrop modal--form" id="po-form-modal" role="dialog" aria-modal="true" aria-labelledby="po-form-modal-title">
+  <div class="modal">
+    <div class="modal-header">
+      <div>
+        <h3 class="modal-title" id="po-form-modal-title">Create purchase order</h3>
+        <p class="modal-subtitle">Raise a new PO against a supplier and product</p>
+      </div>
+      <button type="button" class="modal-close" aria-label="Close modal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form method="post" action="{{ url_for('ui.purchase_orders') }}" class="inline-form supplier-add-form" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <input type="hidden" name="idempotency_key" value="" />
+        <div class="form-grid">
+          <label><span>Supplier *</span>
+            <select name="supplier_id" required>
+              <option value="">— select supplier —</option>
+              {% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+            </select></label>
+          <label><span>Product *</span>
+            <select name="product_id" required>
+              <option value="">— select product —</option>
+              {% for p in products %}<option value="{{ p.id }}">{{ p.sku }} · {{ p.name }}</option>{% endfor %}
+            </select></label>
+          <label><span>Quantity *</span><input type="number" name="quantity" min="1" value="10" required></label>
+          <label><span>Unit cost *</span><input type="number" step="0.01" name="unit_cost" min="0.01" value="0" required></label>
+          <label><span>Status</span>
+            <select name="status">
+              <option value="draft" selected>Draft</option>
+              <option value="approved">Approved</option>
+              <option value="in_transit">In transit</option>
+            </select></label>
+          <label><span>ETA date</span><input type="date" name="eta_date" value="{{ today }}"></label>
+        </div>
+        <div class="form-actions">
+          <button class="btn btn-primary" type="submit">Create purchase order</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 {# ===== RECEIVE MODAL ===== #}
 <div class="modal-backdrop" id="receive-modal" role="dialog" aria-modal="true" aria-labelledby="receive-modal-title" style="display:none;">
@@ -274,7 +293,8 @@
       }
     })
     .catch(err => {
-      alert('Error: ' + err.message);
+      console.error(err);
+      toast('Receive failed', 'The server could not record this receipt. Check the quantity and try again.');
     });
   });
 })();

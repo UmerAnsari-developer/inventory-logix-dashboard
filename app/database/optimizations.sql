@@ -51,6 +51,32 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+-- ── 2b. NOTIFICATION DEDUP CLEANUP ──────────────────────────────────────────
+-- Remove pre-existing duplicate notifications (same user + title+message+link)
+-- that were inserted before dedup_key was enforced.
+CREATE OR REPLACE FUNCTION cleanup_notification_duplicates()
+RETURNS INTEGER AS $$
+DECLARE
+    deleted INTEGER;
+BEGIN
+    DELETE FROM notifications n1
+    USING (
+        SELECT user_id, title, message, link, MIN(id) AS keep_id
+        FROM notifications
+        WHERE dedup_key IS NULL
+        GROUP BY user_id, title, message, link
+        HAVING COUNT(*) > 1
+    ) n2
+    WHERE n1.user_id = n2.user_id
+      AND n1.title = n2.title
+      AND n1.message = n2.message
+      AND n1.link IS NOT DISTINCT FROM n2.link
+      AND n1.id <> n2.keep_id;
+    GET DIAGNOSTICS deleted = ROW_COUNT;
+    RETURN deleted;
+END;
+$$ LANGUAGE plpgsql;
+
 -- ── 3. FULL-TEXT SEARCH FOR PRODUCTS ────────────────────────────────────────
 
 -- Add tsvector column for full-text search

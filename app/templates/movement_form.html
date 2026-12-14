@@ -10,7 +10,7 @@
     <div class="form-grid">
       <label><span>Product *</span>
         <select name="product_id" required>
-          <option value="">&mdash; select a product &mdash</option>
+          <option value="">&mdash; select a product &mdash;</option>
 {% for p in products %}
           <option value="{{ p.id }}">{{ p.sku }} &mdash; {{ p.name }} ({{ p.current_stock }})</option>
 {% endfor %}
@@ -18,8 +18,8 @@
     </label>
       <label><span>Type *</span>
         <select name="type" required>
-          <option value="IN">Stock IN (receive</option>
-          <option value="OUT">Stock OUT (dispatch</option>
+          <option value="IN">Stock IN (receive)</option>
+          <option value="OUT">Stock OUT (dispatch)</option>
           <option value="ADJUSTMENT">Adjustment</option>
           <option value="RETURN">Return</option>
       </select>

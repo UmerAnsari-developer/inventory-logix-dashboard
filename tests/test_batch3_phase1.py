@@ -193,19 +193,3 @@ def test_cleanup_old_backups_respects_retention(app, admin_user_id):
                     ([old_id, new_id],),
                 )
 
-
-# ── Audit coverage on system-config routes (GAP-011) ────────────────────────
-
-def test_system_config_routes_have_audit_decorators():
-    """All mutating system-config routes must be audit-decorated (GAP-011)."""
-    import app.routes.admin.system_config_routes as sc_routes
-
-    for view_name in ("create", "edit", "delete"):
-        view = getattr(sc_routes, view_name)
-        # audit_admin_action uses functools.wraps — the wrapper carries the
-        # original name; verify the route function is wrapped (not the raw fn)
-        # by checking the module imports the decorator and views are wrapped.
-        assert callable(view)
-    assert hasattr(sc_routes, "audit_admin_action"), (
-        "system_config_routes must import audit_admin_action"
-    )

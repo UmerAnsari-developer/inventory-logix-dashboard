@@ -468,7 +468,7 @@ $$ LANGUAGE plpgsql;
 
 -- ── MONITORING QUERIES (Stored Procedures) ───────────────────────────────────
 
-CREATE OR REPLACE FUNCTION sp_monitor_active_sessions()
+CREATE OR REPLACE FUNCTION sp_monitor_active_sessions(p_limit INT DEFAULT 100)
 RETURNS TABLE (
     username VARCHAR,
     login_at TIMESTAMP,
@@ -487,7 +487,8 @@ BEGIN
            fs.ip_address, fs.is_active
     FROM fact_session_activity fs
     JOIN dim_user du ON du.user_key = fs.user_key AND du.is_current = TRUE
-    ORDER BY fs.last_activity DESC;
+    ORDER BY fs.last_activity DESC
+    LIMIT p_limit;
 END;
 $$ LANGUAGE plpgsql;
 
@@ -530,7 +531,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE OR REPLACE FUNCTION sp_monitor_user_activity_summary()
+CREATE OR REPLACE FUNCTION sp_monitor_user_activity_summary(p_limit INT DEFAULT 50)
 RETURNS TABLE (
     username VARCHAR,
     role VARCHAR,
@@ -541,21 +542,35 @@ RETURNS TABLE (
 ) AS $$
 BEGIN
     RETURN QUERY
+    WITH login_agg AS (
+        SELECT user_key,
+               COUNT(*)::BIGINT AS total_logins,
+               MAX(login_at) AS last_login
+        FROM fact_login_events
+        GROUP BY user_key
+    ),
+    session_agg AS (
+        SELECT user_key,
+               COUNT(*)::BIGINT AS total_sessions,
+               ROUND(AVG(
+                   CASE WHEN logout_at IS NOT NULL
+                        THEN EXTRACT(EPOCH FROM (logout_at - login_at)) / 60.0
+                        ELSE NULL END
+               ), 1) AS avg_session_min
+        FROM fact_session_activity
+        GROUP BY user_key
+    )
     SELECT du.username, du.role,
-           COUNT(DISTINCT fl.event_id) AS total_logins,
-           COUNT(DISTINCT fs.session_key) AS total_sessions,
-           MAX(fl.login_at) AS last_login,
-           ROUND(AVG(
-               CASE WHEN fs.logout_at IS NOT NULL
-                    THEN EXTRACT(EPOCH FROM (fs.logout_at - fs.login_at)) / 60.0
-                    ELSE NULL END
-           ), 1) AS avg_session_min
+           COALESCE(la.total_logins, 0) AS total_logins,
+           COALESCE(sa.total_sessions, 0) AS total_sessions,
+           la.last_login,
+           sa.avg_session_min
     FROM dim_user du
-    LEFT JOIN fact_login_events fl ON fl.user_key = du.user_key
-    LEFT JOIN fact_session_activity fs ON fs.user_key = du.user_key
+    LEFT JOIN login_agg la ON la.user_key = du.user_key
+    LEFT JOIN session_agg sa ON sa.user_key = du.user_key
     WHERE du.is_current = TRUE
-    GROUP BY du.user_key, du.username, du.role
-    ORDER BY last_login DESC NULLS LAST;
+    ORDER BY la.last_login DESC NULLS LAST
+    LIMIT p_limit;
 END;
 $$ LANGUAGE plpgsql;
 

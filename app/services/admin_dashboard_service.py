@@ -16,7 +16,6 @@ from ..repositories import (
     MovementRepository,
     SupplierRepository,
     SystemBackupRepository,
-    SystemConfigRepository,
     UserActivityRepository,
 )
 from app.services.nnotification_center_service import NotificationCenterService

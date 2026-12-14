@@ -12,75 +12,47 @@
   </div>
 </div>
 
-<form method="post" action="{{ url_for('admin_audit_report.edit', report_id=report.id) }}">
+<form method="post" class="form-card" action="{{ url_for('admin_audit_report.edit', report_id=report.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
   
-  <div class="mb-4">
-    <label><span>Report Name</span>
-      <div class="input-wrapper">
-        <input type="text" name="name" value="{{ report.name }}" required
-               placeholder="Enter a name for this report">
-      </div>
+  <div class="form-grid">
+    <label class="full"><span>Report Name</span>
+      <input type="text" name="name" value="{{ report.name }}" required
+             placeholder="Enter a name for this report">
+      <div class="form-text">A descriptive name for the report.</div>
     </label>
-    <div class="form-text">A descriptive name for the report.</div>
-  </div>
-  
-  <div class="mb-4">
-    <label><span>Description (Optional)</span>
-      <div class="input-wrapper">
-        <input type="text" name="description" value="{{ report.description or '' }}"
-               placeholder="Enter a description for this report">
-      </div>
+    
+    <label class="full"><span>Description (Optional)</span>
+      <input type="text" name="description" value="{{ report.description or '' }}"
+             placeholder="Enter a description for this report">
+      <div class="form-text">A brief description of what this report covers.</div>
     </label>
-    <div class="form-text">A brief description of what this report covers.</div>
-  </div>
-  
-  <div class="mb-4">
-    <div class="dashboard-grid">
-      <div>
-        <label><span>Format</span>
-          <div class="input-wrapper">
-            <select name="format" required>
-              <option value="CSV" {% if report.format == 'CSV' %}selected{% endif %}>CSV</option>
-            </select>
-          </div>
-        </label>
-        <div class="form-text">The format of the generated report.</div>
-      </div>
-      <div>
-        <label><span>Frequency</span>
-          <div class="input-wrapper">
-            <select name="frequency" required>
-              <option value="daily" {% if report.frequency == 'daily' %}selected{% endif %}>Daily</option>
-              <option value="weekly" {% if report.frequency == 'weekly' %}selected{% endif %}>Weekly</option>
-              <option value="monthly" {% if report.frequency == 'monthly' %}selected{% endif %}>Monthly</option>
-            </select>
-          </div>
-        </label>
-        <div class="form-text">How often the report should be generated.</div>
-      </div>
-    </div>
-  </div>
-  
-  <div class="mb-4">
-    <div class="dashboard-grid">
-      <div>
-        <label><span>Next Run Time</span>
-          <div class="input-wrapper">
-            <input type="datetime-local" name="next_run_time"
-                   value="{{ report.next_run_time.strftime('%Y-%m-%dT%H:%M') if report.next_run_time else '' }}"
-                   min="{{ min_date }}" required>
-          </div>
-        </label>
-      </div>
-      <div>
-        <label><span>Status</span>
-          <div class="input-wrapper">
-            <input type="checkbox" name="is_active" {% if report.is_active %}checked{% endif %}>
-          </div>
-        </label>
-      </div>
-    </div>
+    
+    <label><span>Format</span>
+      <select name="format" required>
+        <option value="CSV" {% if report.format == 'CSV' %}selected{% endif %}>CSV</option>
+      </select>
+      <div class="form-text">The format of the generated report.</div>
+    </label>
+    
+    <label><span>Frequency</span>
+      <select name="frequency" required>
+        <option value="daily" {% if report.frequency == 'daily' %}selected{% endif %}>Daily</option>
+        <option value="weekly" {% if report.frequency == 'weekly' %}selected{% endif %}>Weekly</option>
+        <option value="monthly" {% if report.frequency == 'monthly' %}selected{% endif %}>Monthly</option>
+      </select>
+      <div class="form-text">How often the report should be generated.</div>
+    </label>
+    
+    <label><span>Next Run Time</span>
+      <input type="datetime-local" name="next_run_time"
+             value="{{ report.next_run_time.strftime('%Y-%m-%dT%H:%M') if report.next_run_time else '' }}"
+             min="{{ min_date }}" required>
+    </label>
+    
+    <label><span>Status</span>
+      <input type="checkbox" name="is_active" {% if report.is_active %}checked{% endif %}>
+    </label>
   </div>
   
   <div class="mb-4">
@@ -89,7 +61,7 @@
         <h5 class="panel-title">Report Parameters (Optional)</h5>
       </div>
       <div class="panel-content">
-        <div class="dashboard-grid" style="grid-template-columns: repeat(4, 1fr); gap: 1rem;">
+        <div class="dashboard-grid">
           <div>
             <label><span>Start Date (YYYY-MM-DD)</span>
               <div class="input-wrapper">
@@ -134,7 +106,7 @@
     </div>
   </div>
   
-  <div class="d-grid">
+  <div class="form-actions">
     <button type="submit" class="btn btn-primary">Update Scheduled Report</button>
   </div>
 </form>

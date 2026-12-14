@@ -13,15 +13,27 @@ def _admin_manager_ids() -> list[int]:
 
 
 def _bulk_create(user_ids: list[int], title: str, message: str, icon: str, link: str | None) -> int:
-    """Insert one notification per user in a single round-trip."""
+    """Insert one notification per user in a single round-trip with dedup.
+    Returns the number of rows actually inserted (respecting dedup)."""
     if not user_ids:
         return 0
+    import hashlib
+    dedup = hashlib.sha256(f"{title}:{message}:{link}".encode()).hexdigest()[:32]
+    
+    # Build a single INSERT with multiple VALUES for proper ON CONFLICT handling
+    placeholders = ", ".join(["(%s,%s,%s,%s,%s,%s)"] * len(user_ids))
+    params = []
+    for uid in user_ids:
+        params.extend([uid, title, message, icon, link, dedup])
+    
+    sql = f"""
+        INSERT INTO notifications (user_id, title, message, icon, link, dedup_key)
+        VALUES {placeholders}
+        ON CONFLICT (user_id, dedup_key) WHERE dedup_key IS NOT NULL DO NOTHING
+    """
     with get_cursor(commit=True) as cur:
-        cur.executemany(
-            "INSERT INTO notifications (user_id, title, message, icon, link) VALUES (%s,%s,%s,%s,%s)",
-            [(uid, title, message, icon, link) for uid in user_ids],
-        )
-    return len(user_ids)
+        cur.execute(sql, params)
+        return cur.rowcount
 
 
 def clear_stale_notifications() -> int:

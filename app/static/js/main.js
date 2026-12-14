@@ -350,3 +350,78 @@ function toast(title, message) {
 }
 
 function getDlColor() { return document.documentElement.getAttribute('data-theme') === 'dark' ? '#e2e8f0' : '#1e293b'; }
+
+// ── Shared modal controller (supplier / purchase order / draft PO) ──
+// One implementation of open/close/focus/ESC; page scripts reuse it.
+(function () {
+  var FOCUSABLE = 'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])';
+
+  function focusableIn(modal) {
+    return Array.prototype.filter.call(modal.querySelectorAll(FOCUSABLE), function (el) {
+      return !el.disabled;
+    });
+  }
+
+  function trapFocus(e, modal) {
+    if (e.key !== "Tab") return;
+    var items = focusableIn(modal);
+    if (!items.length) return;
+    var first = items[0];
+    var last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function onKeydown(e) {
+    var modal = e.currentTarget;
+    if (e.key === "Escape") {
+      closeModal(modal);
+      return;
+    }
+    trapFocus(e, modal);
+  }
+
+  function openModal(modal, trigger) {
+    if (!modal || modal.classList.contains("open")) return;
+    modal._trigger = trigger || document.activeElement;
+    modal.classList.add("open");
+    document.body.style.overflow = "hidden";
+    var firstField = modal.querySelector('input:not([type="hidden"]), select, textarea');
+    if (firstField) firstField.focus();
+    modal.addEventListener("keydown", onKeydown);
+  }
+
+  function closeModal(modal) {
+    if (!modal || !modal.classList.contains("open")) return;
+    modal.classList.remove("open");
+    document.body.style.overflow = "";
+    modal.removeEventListener("keydown", onKeydown);
+    if (modal._trigger && typeof modal._trigger.focus === "function") modal._trigger.focus();
+  }
+
+  window.StockflowModal = { open: openModal, close: closeModal };
+
+  document.querySelectorAll(".modal--form").forEach(function (modal) {
+    document.querySelectorAll('[data-modal-open="' + modal.id + '"]').forEach(function (btn) {
+      btn.addEventListener("click", function () { openModal(modal, btn); });
+    });
+    modal.querySelectorAll(".modal-close").forEach(function (btn) {
+      btn.addEventListener("click", function () { closeModal(modal); });
+    });
+    modal.addEventListener("click", function (e) {
+      if (e.target === modal) closeModal(modal);
+    });
+  });
+
+  // A rejected create POST answers with a flash error — reopen the form so the
+  // user sees the message next to the fields they have to fix.
+  if (document.querySelector(".flash-error")) {
+    var failed = document.querySelector(".modal--form:not(#draft-po-modal)");
+    if (failed) openModal(failed, null);
+  }
+})();

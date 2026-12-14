@@ -5,7 +5,6 @@ from .supplier_service import SupplierService
 from .movement_service import MovementService
 from .eoq_service import EOQService
 from .settings_service import SettingsService
-from .system_config_service import SystemConfigService
 from .user_activity_service import UserActivityService
 from .log_viewer_service import LogViewerService
 from .user_activity_analytics_service import UserActivityAnalyticsService
@@ -24,7 +23,6 @@ __all__ = [
     "MovementService",
     "EOQService",
     "SettingsService",
-    "SystemConfigService",
     "UserActivityService",
     "LogViewerService",
     "UserActivityAnalyticsService",

@@ -1,13 +1,12 @@
-"""TDD tests: Administration menubar lists the 8 admin pages + dashboard 500.
+"""TDD tests: Administration menubar lists the 7 admin pages + dashboard 500.
 
 Spec (user-approved menu, labels corrected against actual page titles):
   1  Backup & Restore           /admin/backup/               admin-only
-  2  System Config              /admin/system_config/        admin-only
-  4  User Activity Analytics    /admin/user_activity_analytics/  write roles
-  5  User Management            /admin/users/                admin-only
-  6  Log Viewer                 /admin/logs/                 write roles
-  7  Notification Center        /admin/notifications/        write roles
-  8  Data Export                /admin/export/               write roles
+  2  User Activity Analytics    /admin/user_activity_analytics/  write roles
+  3  User Management            /admin/users/                admin-only
+  4  Log Viewer                 /admin/logs/                 write roles
+  5  Notification Center        /admin/notifications/        write roles
+  6  Data Export                /admin/export/               write roles
   +  Settings (existing sole entry)                          write roles
 
 Role split mirrors the routes: roles_required("admin") vs
@@ -22,7 +21,6 @@ from __future__ import annotations
 # (label, href, admin_only) — hrefs verified against blueprint url_prefixes
 MENU_ITEMS = [
     ("Backup & Restore", "/admin/backup/", True),
-    ("System Config", "/admin/system_config/", True),
     ("User Activity Analytics", "/admin/user_activity_analytics/", False),
     ("User Management", "/admin/users/", True),
     ("Log Viewer", "/admin/logs/", False),
@@ -68,7 +66,7 @@ def _session_client(app, username: str):
     return c
 
 
-def test_admin_menu_lists_all_eight_pages(app):
+def test_admin_menu_lists_all_seven_pages(app):
     body = _session_client(app, "admin").get("/").get_data(as_text=True)
     assert "Administration" in body
     assert "Settings" in body, "existing Settings entry must stay"

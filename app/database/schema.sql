@@ -29,67 +29,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oauth ON users(oauth_provider, oauth
 ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name VARCHAR(150);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS department VARCHAR(40);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS job_role VARCHAR(40);
-ALTER TABLE users ADD COLUMN IF NOT EXISTS reporting_manager_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
-CREATE INDEX IF NOT EXISTS idx_users_reporting_manager ON users(reporting_manager_id);
 CREATE INDEX IF NOT EXISTS idx_users_job_role ON users(job_role);
 
--- Hierarchy roles (10; "supplier" is documented but NOT seeded — the app has
--- no external-user support in its security model).
-CREATE TABLE IF NOT EXISTS roles (
-    job_role     VARCHAR(40) PRIMARY KEY,
-    label        VARCHAR(80) NOT NULL,
-    department   VARCHAR(40) NOT NULL,
-    description  TEXT,
-    sort_order   INTEGER NOT NULL DEFAULT 0
-);
-
--- Seed hierarchy roles (industry-standard naming, 4-level structure)
-INSERT INTO roles (job_role, label, department, sort_order) VALUES
-    ('inventory_director',      'Inventory & Supply Chain Director', 'Leadership', 1),
-    ('vp_operations',           'VP of Operations',                  'Leadership', 2),
-    ('procurement_manager',     'Procurement Manager',               'Procurement', 3),
-    ('warehouse_manager',       'Warehouse Operations Manager',      'Warehouse', 3),
-    ('demand_planning_analyst', 'Demand Planning Analyst',           'Analytics', 3),
-    ('procurement_buyer',       'Procurement Buyer',                 'Procurement', 4),
-    ('procurement_coordinator', 'Procurement Coordinator',           'Procurement', 4),
-    ('supplier_coordinator',    'Supplier Relationship Coordinator', 'Procurement', 4),
-    ('receiving_associate',     'Receiving Associate',               'Warehouse', 4),
-    ('inventory_analyst',       'Inventory Control Analyst',         'Warehouse', 4)
-ON CONFLICT (job_role) DO UPDATE SET label = EXCLUDED.label,
-    department = EXCLUDED.department, sort_order = EXCLUDED.sort_order;
-
 -- NOTE: a legacy `role_permissions` table (permission → admin/manager/viewer
--- flags) already exists with a different shape; hierarchy mapping uses this
--- separate table to avoid conflicting with it.
-CREATE TABLE IF NOT EXISTS job_role_permissions (
-    job_role     VARCHAR(40) NOT NULL REFERENCES roles(job_role) ON DELETE CASCADE,
-    permission   VARCHAR(60) NOT NULL,
-    PRIMARY KEY (job_role, permission)
-);
-
--- ── Report/task submissions (employee → reporting manager workflow) ──
-CREATE TABLE IF NOT EXISTS reports (
-    id                   SERIAL PRIMARY KEY,
-    title                VARCHAR(200) NOT NULL,
-    report_type          VARCHAR(40) NOT NULL DEFAULT 'general',
-    description          TEXT,
-    priority             VARCHAR(20) NOT NULL DEFAULT 'medium',
-    related_module       VARCHAR(40),
-    due_date             DATE,
-    status               VARCHAR(20) NOT NULL DEFAULT 'submitted',
-    submitted_by         INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-    reporting_manager_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-    submitted_at         TIMESTAMP NOT NULL DEFAULT NOW(),
-    reviewed_at          TIMESTAMP,
-    review_comment       TEXT,
-    CONSTRAINT reports_priority_chk CHECK (priority IN ('low','medium','high','critical')),
-    CONSTRAINT reports_status_chk CHECK (status IN ('draft','submitted','under_review','approved','rejected','completed'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_reports_submitted_by ON reports(submitted_by);
-CREATE INDEX IF NOT EXISTS idx_reports_manager ON reports(reporting_manager_id);
-CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status);
-CREATE INDEX IF NOT EXISTS idx_reports_submitted_at ON reports(submitted_at);
+-- flags) already exists with a different shape; hierarchy mapping used a
+-- separate table to avoid conflicting with it (removed — unused).
 
 CREATE TABLE IF NOT EXISTS suppliers (
     id              SERIAL PRIMARY KEY,
@@ -420,6 +364,8 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user_read
     ON notifications(user_id, is_read, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at
+    ON notifications(created_at);
 -- DB-069: existing DBs created `notifications` before dedup_key existed;
 -- CREATE TABLE IF NOT EXISTS skips them, so guard the column add here.
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedup_key VARCHAR(128);
@@ -427,16 +373,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_user_dedup
     ON notifications(user_id, dedup_key) WHERE dedup_key IS NOT NULL;
 
 -- ─────────────────────────────────────────────────────────────────
--- Administration features + warehouses
+-- Administration features
 -- Mirrors migrations/versions/20260920* so bootstrap_database()
 -- (schema.sql path) matches the alembic path on fresh installs.
 -- ─────────────────────────────────────────────────────────────────
-CREATE TABLE IF NOT EXISTS warehouses (
-    id              SERIAL PRIMARY KEY,
-    warehouse_name  VARCHAR(120) NOT NULL,
-    location        VARCHAR(200),
-    created_at      TIMESTAMP NOT NULL DEFAULT NOW()
-);
 
 CREATE TABLE IF NOT EXISTS system_backups (
     id              SERIAL PRIMARY KEY,
@@ -503,6 +443,29 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_idempotency_key_user ON idempotency_keys(key, user_id);
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_user_created ON idempotency_keys(user_id, created_at);
+
+-- Persistent job queue (GAP-012). procedures.sql defines job_queue_* functions,
+-- so this table must exist before procedures.sql is applied on a fresh database.
+CREATE TABLE IF NOT EXISTS job_queue (
+    id              BIGSERIAL PRIMARY KEY,
+    task_name       TEXT NOT NULL,
+    payload         JSONB NOT NULL DEFAULT '{}',
+    priority        INTEGER NOT NULL DEFAULT 0,
+    status          TEXT NOT NULL DEFAULT 'pending',
+    attempts        INTEGER NOT NULL DEFAULT 0,
+    max_attempts    INTEGER NOT NULL DEFAULT 3,
+    next_run        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    locked_by       TEXT,
+    locked_at       TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    started_at      TIMESTAMPTZ,
+    completed_at    TIMESTAMPTZ,
+    error           TEXT,
+    result          JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_job_queue_dequeue
+    ON job_queue(status, next_run, priority, created_at) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_job_queue_status ON job_queue(status);
 
 -- Performance indexes (same set as migrations/versions/20260922_optimizations.py)
 CREATE INDEX IF NOT EXISTS idx_products_supplier_id ON products(supplier_id);
@@ -632,12 +595,6 @@ BEGIN
         WHERE constraint_name = 'uq_scheduled_audit_reports_name'
     ) THEN
         ALTER TABLE scheduled_audit_reports ADD CONSTRAINT uq_scheduled_audit_reports_name UNIQUE (name);
-    END IF;
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.table_constraints
-        WHERE constraint_name = 'uq_warehouses_warehouse_name'
-    ) THEN
-        ALTER TABLE warehouses ADD CONSTRAINT uq_warehouses_warehouse_name UNIQUE (warehouse_name);
     END IF;
     IF NOT EXISTS (
         SELECT 1 FROM information_schema.table_constraints
