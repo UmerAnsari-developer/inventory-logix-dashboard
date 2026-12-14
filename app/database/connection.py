@@ -473,7 +473,7 @@ def _apply_sql_files(sql_files) -> None:
                 if path.exists():
                     sql_text = path.read_text(encoding="utf-8")
                     cur.execute(sql_text)
-                    LOGGER.info("Applied %s.sql", name)
+                    LOGGER.debug("Applied %s.sql", name)
         conn.commit()
     finally:
         conn.close()
@@ -559,12 +559,14 @@ def bootstrap_database() -> None:
         if _schema_exists():
             # Repair auth SQL + optimizations + ETL procedures on already-provisioned
             # installs: these objects were added after the original schema.
-            _apply_sql_files(
-                [("auth_pending", AUTH_PENDING_PATH),
-                 ("auth_login", AUTH_LOGIN_PATH),
-                 ("optimizations", OPTIMIZATIONS_PATH),
-                 ("etl_procedures", ETL_PROCEDURES_PATH)]
-            )
+            # Controlled by RUN_REPAIR_SQL_ON_STARTUP (default True for safety).
+            if current_app.config.get("RUN_REPAIR_SQL_ON_STARTUP", True):
+                _apply_sql_files(
+                    [("auth_pending", AUTH_PENDING_PATH),
+                     ("auth_login", AUTH_LOGIN_PATH),
+                     ("optimizations", OPTIMIZATIONS_PATH),
+                     ("etl_procedures", ETL_PROCEDURES_PATH)]
+                )
             _BOOTSTRAPPED = True
             return
         init_schema()

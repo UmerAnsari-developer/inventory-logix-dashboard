@@ -14,7 +14,7 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/auth", template_folder="../te
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("10 per minute")
+@limiter.limit("5 per minute")
 def login():
     if current_user.is_authenticated:
         return redirect(_role_home(current_user.role))
@@ -79,7 +79,6 @@ def register():
 
 
 @auth_bp.route("/forgot-password", methods=["GET", "POST"])
-@limiter.limit("5 per hour")
 def forgot_password():
     if current_user.is_authenticated:
         return redirect(_role_home(current_user.role))
@@ -92,13 +91,16 @@ def forgot_password():
         except AuthError as exc:
             flash(str(exc), "error")
             return render_template("auth/forgot_password.html", email=email), 400
-        flash(
-            "If an account exists for that email, a reset link has been sent.",
-            "info",
-        )
-        # Only show reset link in debug mode AND when explicitly enabled for testing
-        # In production, the link is only sent via email
-        show_reset_link = current_app.debug and os.environ.get("SHOW_RESET_LINK_IN_UI", "false").lower() == "true"
+        
+        if not result.get("user_found"):
+            flash("Email not found in our records.", "error")
+        elif result.get("delivered"):
+            flash("Reset password link has been sent to your email.", "success")
+        else:
+            flash("Reset link generated (email delivery failed).", "warning")
+        
+        # Show reset link in UI when email delivery fails (dev fallback) or when explicitly enabled
+        show_reset_link = (current_app.debug and not result.get("delivered")) or os.environ.get("SHOW_RESET_LINK_IN_UI", "false").lower() == "true"
         return render_template(
             "auth/forgot_password.html",
             email="",
@@ -108,6 +110,7 @@ def forgot_password():
 
 
 @auth_bp.route("/reset-password/<token>", methods=["GET", "POST"])
+@limiter.limit("5 per hour")
 def reset_password(token: str):
     if current_user.is_authenticated:
         return redirect(_role_home(current_user.role))

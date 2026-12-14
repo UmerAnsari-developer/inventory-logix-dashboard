@@ -341,7 +341,6 @@ class AuthService:
         ttl = current_app.config["PASSWORD_RESET_TTL_MINUTES"]
         expires_at = (_utcnow() + timedelta(minutes=ttl)).replace(tzinfo=None)  # naive UTC for TIMESTAMP column
 
-        UserRepository.purge_reset_tokens(user["id"])
         UserRepository.create_reset_token(user["id"], token_hash, expires_at)
         AuditRepository.record(
             user["id"],

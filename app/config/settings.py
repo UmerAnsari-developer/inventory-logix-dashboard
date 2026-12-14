@@ -104,6 +104,10 @@ class Config:
     # warehouse is already populated. Defaults to True for safety.
     RUN_ETL_ON_STARTUP = _bool(os.environ.get("RUN_ETL_ON_STARTUP"), True)
 
+    # Skip repair SQL files (auth_pending, auth_login, optimizations, etl_procedures)
+    # on startup when the core schema already exists. Defaults to True for safety.
+    RUN_REPAIR_SQL_ON_STARTUP = _bool(os.environ.get("RUN_REPAIR_SQL_ON_STARTUP"), True)
+
     # Backup encryption key (optional, derives from SECRET_KEY if not set)
     BACKUP_ENCRYPTION_KEY = os.environ.get("BACKUP_ENCRYPTION_KEY", "")
 
