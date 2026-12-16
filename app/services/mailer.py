@@ -1,21 +1,23 @@
 """Email delivery for the app (password reset links).
 
-Uses stdlib ``smtplib`` so there are no extra dependencies. When no SMTP
-host is configured the sender falls back to logging the message and returns
-False, letting the caller surface the reset link in the UI instead.
-
-Also supports SendGrid API (HTTPS) which works on platforms that block
-outbound SMTP ports (e.g. Render free tier).
+Sends through the Resend HTTP API first (works on platforms that block
+outbound SMTP ports, e.g. Render free tier), then falls back to stdlib
+``smtplib``. When neither is configured the sender logs and returns False,
+letting the caller surface the reset link in the UI instead.
 
 The ``send_password_reset`` method sends an HTML email with the
-InventoryLogix logo embedded as a CID attachment so the image appears
-directly in the user's email client without being blocked.
+InventoryLogix logo embedded as an inline image so it appears directly in
+the user's email client without being blocked.
 """
 from __future__ import annotations
 
+import base64
+import json
 import logging
 import re
 import smtplib
+import urllib.error
+import urllib.request
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -23,25 +25,34 @@ from email.utils import formataddr
 
 from flask import current_app
 
-try:
-    import sendgrid
-    from sendgrid.helpers.mail import Mail, Email, To, Content
-    _HAS_SENDGRID = True
-except Exception:
-    _HAS_SENDGRID = False
-
 LOGGER = logging.getLogger(__name__)
 
-_SENDGRID_KEY_RE = re.compile(r"SG\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+_RESEND_API_URL = "https://api.resend.com/emails"
+_RESEND_KEY_RE = re.compile(r"re_[A-Za-z0-9_]{16,}")
 
 
 def _redact_key(text: str) -> str:
-    """Mask SendGrid API keys so failed-request logs never leak credentials."""
-    return _SENDGRID_KEY_RE.sub("SG.***", text)
+    """Mask Resend API keys so failed-request logs never leak credentials."""
+    return _RESEND_KEY_RE.sub("re_***", text)
+
+
+def _logo_attachment() -> list[dict]:
+    """Inline logo for the Resend API, referenced as ``cid:logo`` in the HTML."""
+    try:
+        with open(current_app.static_folder + "/img/logo.svg", "rb") as f:
+            return [{
+                "filename": "logo.svg",
+                "content": base64.b64encode(f.read()).decode(),
+                "content_type": "image/svg+xml",
+                "content_id": "logo",
+            }]
+    except FileNotFoundError:
+        LOGGER.warning("Logo file not found — sending without embedded image.")
+        return []
 
 
 class Mailer:
-    """Minimal SMTP/SendGrid sender backed by app configuration."""
+    """Minimal Resend/SMTP sender backed by app configuration."""
 
     @staticmethod
     def _embed_logo_img() -> MIMEImage:
@@ -56,36 +67,51 @@ class Mailer:
         return img
 
     @staticmethod
-    def _send_via_sendgrid(to_email: str, username: str, reset_link: str) -> bool:
-        cfg = current_app.config
-        api_key = (cfg.get("SENDGRID_API_KEY") or "").strip()
+    def _post_resend(payload: dict) -> bool:
+        api_key = (current_app.config.get("RESEND_API_KEY") or "").strip()
         if not api_key:
             return False
+        req = urllib.request.Request(
+            _RESEND_API_URL,
+            data=json.dumps(payload).encode(),
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                # Resend's API is behind Cloudflare, which rejects urllib's default UA.
+                "User-Agent": "InventoryLogix/1.0",
+            },
+            method="POST",
+        )
         try:
-            sg = sendgrid.SendGridAPIClient(api_key=api_key)
-            from_email = Email(cfg["MAIL_FROM"], "InventoryLogix")
-            to_email_obj = To(to_email)
-            subject = "Reset your InventoryLogix password"
-            html = Mailer._html_body(username, reset_link)
-            plain = (
-                f"Hi {username},\n\n"
-                "You asked to reset your InventoryLogix password. Use the link "
-                "below to choose a new one:\n\n"
-                f"{reset_link}\n\n"
-                f"This link expires within "
-                f"{current_app.config['PASSWORD_RESET_TTL_MINUTES']} minutes. If "
-                "you didn't request this, you can safely ignore this email.\n\n"
-                "— InventoryLogix"
+            with urllib.request.urlopen(req, timeout=10) as response:
+                return 200 <= response.status < 300
+        except urllib.error.HTTPError as exc:
+            LOGGER.error(
+                "Resend send failed to %s: HTTP %s: %s",
+                payload.get("to"), exc.code,
+                _redact_key(exc.read().decode("utf-8", "replace")[:300]),
             )
-            mail = Mail(from_email, to_email_obj, subject, Content("text/plain", plain), Content("text/html", html))
-            response = sg.client.mail.send.post(request_body=mail.get())
-            return 200 <= response.status_code < 300
         except Exception as exc:
             LOGGER.error(
-                "SendGrid send failed to %s: %s: %s",
-                to_email, type(exc).__name__, _redact_key(str(exc)),
+                "Resend send failed to %s: %s: %s",
+                payload.get("to"), type(exc).__name__, _redact_key(str(exc)),
             )
-            return False
+        return False
+
+    @staticmethod
+    def _send_via_resend(to_email: str, subject: str, html: str, plain: str,
+                         attachments: list[dict] | None = None) -> bool:
+        payload = {
+            "from": formataddr(("InventoryLogix", current_app.config["MAIL_FROM"])),
+            "to": [to_email],
+            "subject": subject,
+            "html": html,
+            "text": plain,
+        }
+        if attachments:
+            payload["attachments"] = attachments
+        return Mailer._post_resend(payload)
 
     @staticmethod
     def send_password_reset(to_email: str, username: str, reset_link: str) -> bool:
@@ -121,10 +147,12 @@ class Mailer:
             LOGGER.warning("Logo file not found — sending without embedded image.")
 
         cfg = current_app.config
-        
-        # Try SendGrid first (HTTPS, works on free tier)
-        if (cfg.get("SENDGRID_API_KEY") or "").strip():
-            return Mailer._send_via_sendgrid(to_email, username, reset_link)
+
+        # Try Resend first (HTTPS, works when SMTP ports are blocked)
+        if (cfg.get("RESEND_API_KEY") or "").strip():
+            return Mailer._send_via_resend(
+                to_email, subject, html, plain, _logo_attachment()
+            )
 
         # Fallback to SMTP
         if not cfg.get("SMTP_HOST"):
@@ -152,8 +180,8 @@ class Mailer:
         """Send a plain-text ops alert email (GAP-009). Best-effort: returns
         False on any failure — alert routing must never raise into the caller.
 
-        Uses the same SMTP config as password resets; SendGrid is not used
-        here (it is reset-link specific).
+        Uses the SMTP config only; Resend is not used here (it is reset-link
+        specific).
         """
         cfg = current_app.config
         if not cfg.get("SMTP_HOST") or not to_emails:
@@ -275,22 +303,8 @@ class Mailer:
         """
 
         cfg = current_app.config
-        api_key = (cfg.get("SENDGRID_API_KEY") or "").strip()
-        if api_key:
-            try:
-                sg = sendgrid.SendGridAPIClient(api_key=api_key)
-                mail = Mail(
-                    Email(cfg["MAIL_FROM"], "InventoryLogix"), To(to_email),
-                    subject, Content("text/plain", plain), Content("text/html", html),
-                )
-                response = sg.client.mail.send.post(request_body=mail.get())
-                return 200 <= response.status_code < 300
-            except Exception as exc:
-                LOGGER.error(
-                    "SendGrid report notification failed to %s: %s: %s",
-                    to_email, type(exc).__name__, _redact_key(str(exc)),
-                )
-                return False
+        if (cfg.get("RESEND_API_KEY") or "").strip():
+            return Mailer._send_via_resend(to_email, subject, html, plain)
 
         if not cfg.get("SMTP_HOST"):
             LOGGER.info(

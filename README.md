@@ -106,7 +106,7 @@ and Three.js 3D backgrounds.
 │   │   ├── notification_service.py # Alert checks + bulk inserts
 │   │   ├── settings_service.py  # Per-user settings
 │   │   ├── dataset_service.py   # DataCo dataset import
-│   │   └── mailer.py            # SMTP password reset emails
+│   │   └── mailer.py            # Resend + SMTP reset emails
 │   ├── routes/                  # Flask blueprints
 │   │   ├── auth.py              # /auth/* (login, register, reset, logout)
 │   │   ├── ui.py                # Main pages (dashboard, inventory, reports, …)
@@ -207,8 +207,13 @@ Schema (including the auth tables/functions) is applied and seeded automatically
 
 ### 4. Password reset
 
-- **SMTP configured** — branded HTML email with single-use reset link.
-- **No SMTP** — reset link shown directly on the confirmation page (dev mode).
+- **Resend configured** (`RESEND_API_KEY`) — branded HTML email with inline
+  logo and single-use reset link, sent over HTTPS (works when SMTP ports are
+  blocked). `MAIL_FROM` must be a sender on a domain verified at
+  `resend.com/domains`; until then Resend only accepts `onboarding@resend.dev`
+  and only delivers to the account owner's address.
+- **SMTP fallback** (`SMTP_HOST`) — used when `RESEND_API_KEY` is empty.
+- **Neither** — reset link shown directly on the confirmation page (dev mode).
 
 ---
 
@@ -259,7 +264,8 @@ Schema (including the auth tables/functions) is applied and seeded automatically
   cookie**: login sets only the browser-session cookie, so closing the
   browser always ends the session and re-opening requires re-login.
 - **Password reset tokens** — single-use, TTL-based, only shown in the UI when
-  email delivery fails (so a broken SMTP setup still lets the user in).
+  email delivery fails (so a broken email setup still lets the user in).
+  Failed Resend requests never log the API key (redacted to `re_***`).
 - **Role-based access** — `viewer` is read-only; write routes restricted to
   `admin`/`manager`.
 - **Rate limiting** — Flask-Limiter on auth (5/min login, 5/min register,
@@ -458,6 +464,10 @@ breakers).
   fact-table rows retain pre-phase-2 contributions (ETL is incremental).
 
 ### Changelog
+- **2026-12-16 — Resend email transport:** replaced SendGrid with the Resend
+  HTTP API (`RESEND_API_KEY`, `MAIL_FROM`), inline logo via `content_id`,
+  whitespace-stripped API key, key-redacted failure logs, SendGrid dependency
+  removed; SMTP remains the fallback.
 - **2026-12-16 — Data feed + EOQ cleanup:** automated data feed generator
   (job-queue task, pg_cron 5×/day, circuit breakers, dry-run, safe quantities),
   manual **Data Refresh** button and `/api/data-refresh`, menu-bar **theme

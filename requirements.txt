@@ -9,7 +9,6 @@ flask-limiter>=3.5
 email-validator>=2.0
 requests>=2.31
 plotly>=5.0
-sendgrid>=6.0
 gunicorn>=21.2
 cryptography>=41.0
 pandas>=2.0

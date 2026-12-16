@@ -79,8 +79,8 @@ class Config:
     MAIL_USE_TLS = _bool(os.environ.get("MAIL_USE_TLS"), True)
     PASSWORD_RESET_TTL_MINUTES = int(os.environ.get("PASSWORD_RESET_TTL_MINUTES", "5"))
 
-    # SendGrid API (HTTPS) — works on platforms that block outbound SMTP (e.g. Render free tier)
-    SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
+    # Resend API (HTTPS) — works on platforms that block outbound SMTP (e.g. Render free tier)
+    RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 
     # GAP-009: alert routing channels — all optional; DB-only when unset.
     ALERT_EMAIL_ENABLED = _bool(os.environ.get("ALERT_EMAIL_ENABLED"), False)

@@ -14,7 +14,10 @@ never touched (``auth_client`` and many other suites depend on it).
 from __future__ import annotations
 
 import hashlib
+import io
+import json
 import logging
+import urllib.error
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -172,10 +175,20 @@ def test_forged_host_cannot_poison_reset_link(client, throwaway_user, captured_m
     assert captured_mail == {}, "forged Host must be rejected before any mail is sent"
 
 
+class _FakeResponse:
+    status = 200
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 def test_mailer_fallback_log_omits_reset_link(app, caplog, monkeypatch):
-    """SMTP-unconfigured fallback must not log the live token."""
+    """Unconfigured fallback must not log the live token."""
     monkeypatch.setitem(app.config, "SMTP_HOST", "")
-    monkeypatch.setitem(app.config, "SENDGRID_API_KEY", "")
+    monkeypatch.setitem(app.config, "RESEND_API_KEY", "")
     link = "http://localhost/auth/reset-password/SUPERSECRETTOKEN"
     with app.test_request_context():
         with caplog.at_level(logging.WARNING):
@@ -187,51 +200,41 @@ def test_mailer_fallback_log_omits_reset_link(app, caplog, monkeypatch):
     assert "victim@example.test" in caplog.text
 
 
-def test_sendgrid_key_whitespace_is_stripped(app, monkeypatch):
+def test_resend_key_whitespace_is_stripped(app, monkeypatch):
     """Keys pasted with a trailing newline must not break the HTTP auth header."""
     captured = {}
 
-    class FakeClient:
-        def __init__(self, api_key=None):
-            captured["api_key"] = api_key
-            self.client = self
-            self.mail = self
-            self.send = self
+    def fake_urlopen(req, timeout=None):
+        captured["auth"] = req.get_header("Authorization")
+        captured["payload"] = json.loads(req.data.decode())
+        return _FakeResponse()
 
-        def post(self, request_body=None):
-            class _Response:
-                status_code = 202
-
-            return _Response()
-
-    monkeypatch.setattr("app.services.mailer.sendgrid.SendGridAPIClient", FakeClient)
-    monkeypatch.setitem(app.config, "SENDGRID_API_KEY", "SG.abc123.key456\n")
+    monkeypatch.setattr("app.services.mailer.urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setitem(app.config, "RESEND_API_KEY", "re_abc123def456ghi789\n")
     monkeypatch.setitem(app.config, "MAIL_FROM", "from@example.test")
     with app.test_request_context():
         assert Mailer.send_password_reset("to@example.test", "to", "http://x/reset") is True
-    assert captured["api_key"] == "SG.abc123.key456"
+    assert captured["auth"] == "Bearer re_abc123def456ghi789"
+    assert captured["payload"]["to"] == ["to@example.test"]
+    assert captured["payload"]["from"] == "InventoryLogix <from@example.test>"
+    assert captured["payload"]["attachments"][0]["content_id"] == "logo"
 
 
-def test_sendgrid_failure_log_redacts_api_key(app, caplog, monkeypatch):
+def test_resend_failure_log_redacts_api_key(app, caplog, monkeypatch):
     """A failed request must never write the API key into the logs."""
 
-    class FailingClient:
-        def __init__(self, api_key=None):
-            self.client = self
-            self.mail = self
-            self.send = self
+    def failing_urlopen(req, timeout=None):
+        body = io.BytesIO(b'{"message":"invalid key re_SECRETKEYVALUE1234567890"}')
+        raise urllib.error.HTTPError(req.full_url, 401, "Unauthorized", {}, body)
 
-        def post(self, request_body=None):
-            raise ValueError("Invalid header value b'Bearer SG.SECRETKEYVALUE.PART\\n'")
-
-    monkeypatch.setattr("app.services.mailer.sendgrid.SendGridAPIClient", FailingClient)
-    monkeypatch.setitem(app.config, "SENDGRID_API_KEY", "SG.SECRETKEYVALUE.PART")
+    monkeypatch.setattr("app.services.mailer.urllib.request.urlopen", failing_urlopen)
+    monkeypatch.setitem(app.config, "RESEND_API_KEY", "re_SECRETKEYVALUE1234567890")
     monkeypatch.setitem(app.config, "MAIL_FROM", "from@example.test")
     with app.test_request_context():
         with caplog.at_level(logging.ERROR, logger="app.services.mailer"):
             assert Mailer.send_password_reset("to@example.test", "to", "http://x/reset") is False
     assert "SECRETKEYVALUE" not in caplog.text
-    assert "SendGrid send failed" in caplog.text
+    assert "Resend send failed" in caplog.text
 
 
 # ── F2: password reset / admin revoke must invalidate live sessions ──────────

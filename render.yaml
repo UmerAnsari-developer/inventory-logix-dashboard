@@ -39,10 +39,12 @@ services:
           property: connectionString
       - key: SECRET_KEY
         generateValue: true
-      - key: SENDGRID_API_KEY
+      - key: RESEND_API_KEY
         sync: false
+      # Must be a sender on a domain verified at resend.com/domains.
+      # onboarding@resend.dev only delivers to the Resend account owner.
       - key: MAIL_FROM
-        value: inventorylogixteam@gmail.com
+        value: onboarding@resend.dev
       - key: MAIL_USE_TLS
         value: "true"
       - key: PASSWORD_RESET_TTL_MINUTES
