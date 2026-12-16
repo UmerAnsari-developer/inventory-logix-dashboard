@@ -103,3 +103,23 @@ SUPABASE_SETUP.md
 /run_ast_extraction.py
 /run_semantic_extraction.py
 /run_semantic_extraction2.py
+/bump_versions.py
+/test_email.py
+/test_login.py
+/test_results.txt
+/check_gmail.py
+/tests/bump_versions.py
+
+# Presentation & build artifacts (kept locally only)
+/.ecc/
+/presentation-workspace/
+/output/
+/landing-v2/
+/presentation-templates/
+/presentation-workflow/
+/White Blue and Grey Modern Startup Pitch Deck Presentation.pptx
+/.impeccable/
+/ERD.md
+
+# External tool configs (not needed in repo)
+/opencode.json
