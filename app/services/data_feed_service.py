@@ -122,7 +122,10 @@ class DataFeedConfig:
             max_per_product=int(os.environ.get("DATA_FEED_MAX_PER_PRODUCT", "3")),
             max_quantity=int(os.environ.get("DATA_FEED_MAX_QUANTITY", "50")),
             max_total=int(os.environ.get("DATA_FEED_MAX_TOTAL", "100")),
-            dry_run=os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes"),
+            dry_run=(
+                os.environ.get("DATA_FEED_DRY_RUN")
+                or os.environ.get("DRY_RUN", "")
+            ).lower() in ("1", "true", "yes"),
         )
 
 
@@ -200,7 +203,7 @@ class DataFeedService:
     - DATA_FEED_MAX_PER_PRODUCT: Max movements per product per run (default 3)
     - DATA_FEED_MAX_QUANTITY: Max quantity per movement (default 50)
     - DATA_FEED_MAX_TOTAL: Max total movements per run (default 100)
-    - DRY_RUN: If true, no DB commits (default false)
+    - DATA_FEED_DRY_RUN: If true, no DB commits (falls back to DRY_RUN)
     """
 
     MOVEMENT_TYPES = ["IN", "OUT"]
