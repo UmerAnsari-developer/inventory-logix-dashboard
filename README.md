@@ -2,8 +2,9 @@
 
 A full-stack Flask + PostgreSQL application for warehouse stock management with
 **real-time CRUD**, **EOQ optimization**, **REST API**,
-**data warehouse ETL**, and an **auth-protected** UI built on a unified futuristic
-dark-mode design with glassmorphism, GSAP animations, and Three.js 3D backgrounds.
+**data warehouse ETL**, **automated data feed generator**, and an **auth-protected**
+UI built on a unified futuristic dark-mode design with glassmorphism, GSAP animations,
+and Three.js 3D backgrounds.
 
 ---
 
@@ -22,20 +23,25 @@ dark-mode design with glassmorphism, GSAP animations, and Three.js 3D background
   holding costs (used for EOQ) and up to 150 suppliers. Deterministic synthetic
   catalogue when the dataset file is absent.
 - **REST API** — `/api/products`, `/api/suppliers`, `/api/movements`,
-  `/api/eoq/calculate`, `/api/health`, plus the EOQ sensitivity endpoint.
-  Consistent JSON envelope with success/error codes.
-- **EOQ optimization** — per-product economic order quantity with a live cost
-  curve chart and a 3D cost-sensitivity surface. The per-product EOQ table is
-  cached (busted on product CRUD) to keep the page fast.
+  `/api/eoq/calculate`, `/api/health`, `/api/data-refresh`. Consistent JSON
+  envelope with success/error codes.
+- **EOQ optimization** — per-product economic order quantity calculator with a
+  live result panel and a per-product EOQ table. The table is cached (busted on
+  product CRUD) to keep the page fast.
 - **Data warehouse** — ETL pipeline populates `dim_product`, `dim_supplier`,
   `dim_date`, `fact_inventory_daily`, and `fact_movement_monthly`. Stock walk
   clamping ensures inventory accuracy. Warehouse monitoring dashboard at
   `/monitoring`.
+- **Automated data feed** — `DataFeedService` generates synthetic IN/OUT
+  movements 5×/day via pg_cron, with circuit breakers (stock violations ≥5,
+  FK violations ≥3, error rate >1%), dry-run mode, and safe quantity
+  generation (OUT qty ≤ current stock). Manual **Data Refresh** button in the
+  menu bar triggers immediate feed generation via `/api/data-refresh`.
 - **Security** — CSP nonces on all inline scripts + import maps, per-request
   nonce generation, password hashing, parameterised SQL, rate limiting, audit
   logging, account lockout, secure session cookies, and soft-validated forms.
-- **Performance** — cached context processor (60s), lazy-loaded Plotly (3.5MB
-  only on pages that use it), dashboard queries batched (14→11), reports cache
+- **Performance** — cached context processor (60s), Plotly loaded only on the
+  dashboard (3.5MB locally vendored), dashboard queries batched (14→11), reports cache
   TTL 1 hour, dashboard cache TTL 5 min, Intelligence product list + EOQ table
   cached, ETL rebuilds non-blocking.
   Heavy report sections (category breakdown + KPIs, 30-day movement series,
@@ -74,7 +80,8 @@ dark-mode design with glassmorphism, GSAP animations, and Three.js 3D background
 │   │   ├── etl_procedures.sql   # ETL + monitoring procedures
 │   │   ├── etl.py               # ETL pipeline + stock walk clamping
 │   │   ├── seed.py              # Demo data seeding (DataCo / synthetic)
-│   │   └── connection.py        # Pool management + lazy health-check + bootstrap
+│   │   ├── connection.py        # Pool management + lazy health-check + bootstrap
+│   │   └── migrations/          # pg_cron schedules (data feed, 5×/day)
 │   ├── monitoring/              # System alert generation + dedup
 │   │   └── alerts.py            # ETL/backup/pool failure alerts
 │   ├── repositories/            # SQL CRUD per entity
@@ -93,7 +100,8 @@ dark-mode design with glassmorphism, GSAP animations, and Three.js 3D background
 │   │   ├── product_service.py   # Product validation + orchestration
 │   │   ├── movement_service.py  # Movement recording
 │   │   ├── supplier_service.py  # Supplier creation
-│   │   ├── eoq_service.py       # EOQ table + sensitivity surface
+│   │   ├── eoq_service.py       # EOQ table + EOQ calculations
+│   │   ├── data_feed_service.py # Data feed generator + circuit breakers
 │   │   ├── monitoring_service.py # System alert persistence + retention
 │   │   ├── notification_service.py # Alert checks + bulk inserts
 │   │   ├── settings_service.py  # Per-user settings
@@ -103,7 +111,7 @@ dark-mode design with glassmorphism, GSAP animations, and Three.js 3D background
 │   │   ├── auth.py              # /auth/* (login, register, reset, logout)
 │   │   ├── ui.py                # Main pages (dashboard, inventory, reports, …)
 │   │   ├── api.py               # /api/* REST endpoints
-│   │   └── ai.py                # /ai/* EOQ sensitivity
+│   │   └── ai.py                # /ai/* blueprint (sensitivity endpoint removed)
 │   ├── security/                # Validators, CSP headers, roles
 │   │   ├── validators.py        # Input validators (SKU, email, password, …)
 │   │   ├── headers.py           # CSP + security header after_request
@@ -127,7 +135,6 @@ dark-mode design with glassmorphism, GSAP animations, and Three.js 3D background
 │       │   ├── dashboard-3d.js  # Dashboard panel tilt + chart animation
 │       │   ├── saas-animations.js  # GSAP entrance animations
 │       │   ├── ai-features.js   # EOQ calculator + shared UI helpers
-│       │   ├── eoq.js           # EOQ calculator + cost curve chart
 │       │   ├── main.js          # IntersectionObserver, toast, theme
 │       │   └── landing.js       # Landing page animations
 │       └── img/                 # favicon.svg, logo.svg
@@ -144,7 +151,9 @@ dark-mode design with glassmorphism, GSAP animations, and Three.js 3D background
 ├── tests/                       # pytest suite
 │   ├── conftest.py              # Fixtures (app, client, auth_client)
 │   ├── test_api.py              # REST API contract
+│   ├── test_data_feed.py        # Data feed generator + circuit breakers
 │   ├── test_auth.py             # Auth flows
+│   ├── test_password_reset_flow.py # Password reset tokens + emails
 │   ├── test_cache.py            # TTLCache + bust hooks
 │   ├── test_etl.py              # ETL pipeline / warehouse
 │   ├── test_notifications.py    # Notification API
@@ -158,7 +167,6 @@ dark-mode design with glassmorphism, GSAP animations, and Three.js 3D background
 ├── render.yaml                  # Render Blueprint
 ├── requirements.txt
 ├── .env.example                 # Environment template
-├── SUPABASE_SETUP.md            # Supabase deployment guide
 └── README.md
 ```
 
@@ -228,7 +236,7 @@ Schema (including the auth tables/functions) is applied and seeded automatically
 | Area | Before | After |
 |------|--------|-------|
 | Context processor | 1 DB query per page load | Cached 60s (global key) |
-| Plotly CDN | Loaded on every page (~3.5MB) | Lazy-loaded (dashboard, EOQ only) |
+| Plotly bundle | Loaded on every page (~3.5MB) | Loaded only on the dashboard |
 | Dashboard queries | 14 sequential | 11 (batched product agg + merged top demand/sales) |
 | Dashboard cache | 60s TTL | 300s TTL (5 min) |
 | Reports heavy sections | Raw `movements` scans | Star-schema fact tables (`fact_movement_daily` + dims) |
@@ -250,11 +258,13 @@ Schema (including the auth tables/functions) is applied and seeded automatically
   `SESSION_COOKIE_SECURE` true in production. **No persistent remember-me
   cookie**: login sets only the browser-session cookie, so closing the
   browser always ends the session and re-opening requires re-login.
-- **Password reset tokens** — single-use, TTL-based, only shown in debug mode.
+- **Password reset tokens** — single-use, TTL-based, only shown in the UI when
+  email delivery fails (so a broken SMTP setup still lets the user in).
 - **Role-based access** — `viewer` is read-only; write routes restricted to
   `admin`/`manager`.
-- **Rate limiting** — Flask-Limiter on auth (10/min login, 5/min register),
-  API writes (30/min), movements (60/min).
+- **Rate limiting** — Flask-Limiter on auth (5/min login, 5/min register,
+  5/hour reset-password; forgot-password is unlimited), API writes (30/min),
+  movements (60/min).
 - **Parameterised SQL** — psycopg2 `%s` placeholders everywhere; all CRUD
   goes through stored procedures.
 - **Audit log** — every mutating call writes to `audit_log`.
@@ -323,6 +333,38 @@ legacy threading behavior (stray `pending` rows are inert).
 
 ---
 
+## Data feed generator
+
+`DataFeedService` (`app/services/data_feed_service.py`) generates synthetic
+IN/OUT movements through `MovementService.record()`, so every row goes through
+the same stored procedure and trigger validation as manual entry.
+
+- **Safety** — OUT quantities never exceed current stock; IN quantities are
+  capped by `DATA_FEED_MAX_QUANTITY`; each run is bounded by
+  `DATA_FEED_MAX_TOTAL`.
+- **Circuit breakers** — a run aborts when stock violations reach 5, FK
+  violations reach 3, or the error rate exceeds 1%.
+- **Dry run** — `DATA_FEED_DRY_RUN=true` logs the planned movements without
+  committing them.
+- **Scheduling** — `app/database/migrations/add_data_feed_cron_schedules.sql`
+  registers five pg_cron runs/day (06:00, 10:00, 14:00, 18:00, 22:00) that
+  enqueue `generate_data_feed` jobs. Without pg_cron, enqueue the same task from
+  any external scheduler.
+- **Manual run** — the menu-bar **Data Refresh** button POSTs
+  `/api/data-refresh`, which enqueues the job. It needs a running job-queue
+  worker (see above); otherwise the job stays `pending`.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `RUN_DATA_FEED` | `false` | Enables direct feed runs (CLI/service); job-queue runs are always enabled |
+| `DATA_FEED_CHUNK_SIZE` | `50` | Products processed per batch |
+| `DATA_FEED_MAX_PER_PRODUCT` | `3` | Movements per product per run |
+| `DATA_FEED_MAX_QUANTITY` | `50` | Max units per IN movement |
+| `DATA_FEED_MAX_TOTAL` | `100` | Max movements per run |
+| `DATA_FEED_DRY_RUN` | `false` | Log without committing |
+
+---
+
 ## REST API
 
 | Method | Endpoint                          | Description                       |
@@ -338,7 +380,7 @@ legacy threading behavior (stray `pending` rows are inert).
 | POST   | `/api/movements`                  | Record a stock movement           |
 | GET    | `/api/movements/recent?days=14`   | Daily movement totals             |
 | POST   | `/api/eoq/calculate`              | Run EOQ math on supplied params   |
-| GET    | `/ai/eoq/sensitivity`             | 3D EOQ sensitivity surface        |
+| POST   | `/api/data-refresh`               | Enqueue a manual data feed run    |
 
 ---
 
@@ -361,13 +403,17 @@ legacy threading behavior (stray `pending` rows are inert).
 9. **Reports** — `/reports` — 5 tabs (Executive Summary, Warehouse Analytics,
    Procurement & Suppliers, Sales Performance, Inventory Health) with 15+
    interactive charts, filterable by warehouse/category/date range.
-10. **EOQ calculator** — `/eoq-calculator` — live form, cost curve, per-product
-    table, theme-aware datalabels.
+10. **EOQ calculator** — `/eoq-calculator` — live form, per-product table,
+    theme-aware datalabels.
 11. **Monitoring** — `/monitoring` — DB stats, ETL status, daily logins,
     warehouse health, Run ETL button (non-blocking).
 12. **Settings** — `/settings` — per-account preferences, recommendation &
     reorder defaults, alert thresholds (admin/manager only).
 13. **Help / Contact** — `/help`, `/contact` — FAQ and support form.
+
+**Menu-bar controls:** **Theme toggle** (sun/moon icon, persisted to
+localStorage) and **Data Refresh** (enqueues a data feed run via
+`/api/data-refresh`, with spinner + toast feedback).
 
 Dark/light theme toggle saved to localStorage. All pages have themed scrollbars,
 GSAP entrance animations, and the Three.js 3D wave background.
@@ -379,10 +425,12 @@ GSAP entrance animations, and the Three.js 3D wave background.
 pip install pytest
 pytest
 ```
-Covers auth flow, role-based access, REST API, security helpers,
-service-layer validation, caching, ETL, and the reports fact-table endpoints
+Covers auth flow, password reset, role-based access, REST API, security helpers,
+service-layer validation, caching, ETL, the reports fact-table endpoints
 (`tests/test_reports_fact.py` — verifies 200 OK, fact-table SQL execution,
-and dimension-table joins when filters are applied).
+and dimension-table joins when filters are applied), and the data feed
+generator (`tests/test_data_feed.py` — safe quantities, dry-run, circuit
+breakers).
 
 
 ## Known Limitations
@@ -410,6 +458,13 @@ and dimension-table joins when filters are applied).
   fact-table rows retain pre-phase-2 contributions (ETL is incremental).
 
 ### Changelog
+- **2026-12-16 — Data feed + EOQ cleanup:** automated data feed generator
+  (job-queue task, pg_cron 5×/day, circuit breakers, dry-run, safe quantities),
+  manual **Data Refresh** button and `/api/data-refresh`, menu-bar **theme
+  toggle** replacing the notification bell, solid glass dropdown panels,
+  password-reset token/rate-limit fixes (login 5/min, reset 5/hour,
+  forgot-password unlimited), and the EOQ 3D sensitivity surface + cost-curve
+  chart removed (calculator and per-product table stay).
 - **2026-10-18 — Feature removal (forecast/anomaly):** Demand Forecasting and
   Anomaly Detection were removed end-to-end (routes, services, ML modules,
   templates, JS/CSS, tests, requirements). The seven feature tables were
