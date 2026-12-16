@@ -72,22 +72,6 @@
     function initEOQ(cfg) {
         if (!cfg) return;
 
-        // Wait for Chart.js and Plotly to be available
-        function waitForLibs() {
-            return new Promise(resolve => {
-                if (window.Chart && window.Plotly) {
-                    resolve();
-                    return;
-                }
-                const check = setInterval(() => {
-                    if (window.Chart && window.Plotly) {
-                        clearInterval(check);
-                        resolve();
-                    }
-                }, 100);
-            });
-        }
-
         const compute = () => {
             const d = parseFloat(cfg.demand?.value || 0);
             const s = parseFloat(cfg.ordering?.value || 0);
@@ -114,43 +98,7 @@
             safeSet(cfg.out.orders, orders.toFixed(1));
             safeSet(cfg.out.rop, Math.round(rop));
             safeSet(cfg.out.total, '₹ ' + total.toLocaleString('en-IN', {maximumFractionDigits: 0}));
-            drawCurve(cfg.chartId, eoq, d, s, h);
         };
-
-        function drawCurve(id, eoq, d, s, h) {
-            const el = document.getElementById(id);
-            if (!el || !window.Chart) return;
-            const points = [];
-            const maxQ = Math.max(eoq * 2.2, 50);
-            for (let q = 1; q <= maxQ; q += Math.max(1, Math.round(maxQ / 60))) {
-                const total = (d / q) * s + (q / 2) * h;
-                points.push({ x: q, y: total });
-            }
-            if (window.__eoqChart) window.__eoqChart.destroy();
-            window.__eoqChart = new Chart(el, {
-                type: 'line',
-                data: {
-                    datasets: [{
-                        label: 'Total cost',
-                        data: points,
-                        borderColor: '#2563eb',
-                        backgroundColor: 'rgba(37,99,235,0.18)',
-                        fill: true,
-                        pointRadius: 0,
-                        parsing: false,
-                        tension: 0.2,
-                    }],
-                },
-                options: {
-                    responsive: true, maintainAspectRatio: false,
-                    plugins: { legend: { display: false }, datalabels: { display: function(ctx) { var i = ctx.dataIndex; var n = ctx.dataset.data.length; return i === 0 || i === n - 1 || i === Math.floor(n / 2); }, formatter: function(v) { return '₹' + Number(v.y).toLocaleString('en-IN'); }, anchor: 'end', align: 'top', font: { size: 9, weight: '600' }, color: getDlColor } },
-                    scales: {
-                        x: { type: 'linear', title: { display: true, text: 'Order quantity' } },
-                        y: { title: { display: true, text: 'Annual cost (₹)' } },
-                    },
-                },
-            });
-        }
 
         // Event listeners
         [cfg.demand, cfg.ordering, cfg.holding, cfg.lead, cfg.safety].forEach(el => {
@@ -159,41 +107,6 @@
 
         // Initial compute
         compute();
-
-        // Wait for libraries then draw chart and 3D surface
-        waitForLibs().then(() => {
-            drawCurve(cfg.chartId, eoqCalc(
-                parseFloat(cfg.demand?.value || 0),
-                parseFloat(cfg.ordering?.value || 0),
-                parseFloat(cfg.holding?.value || 0)
-            ),
-            parseFloat(cfg.demand?.value || 0),
-            parseFloat(cfg.ordering?.value || 0),
-            parseFloat(cfg.holding?.value || 0));
-
-            // 3D surface
-            api(cfg.sensitivityUrl + '?demand=' + (cfg.demand?.value || 0) +
-                '&ordering_cost=' + (cfg.ordering?.value || 0) +
-                '&holding_cost=' + (cfg.holding?.value || 0))
-                .then(res => {
-                    const el = document.getElementById(cfg.surfaceId);
-                    if (!el || !window.Plotly) return;
-                    const data = [{
-                        x: res.data.x, y: res.data.y, z: res.data.z,
-                        type: 'surface', colorscale: 'Viridis',
-                    }];
-                    Plotly.react(el, data, {
-                        margin: { t: 0, l: 0, r: 0, b: 0 },
-                        paper_bgcolor: 'transparent',
-                        scene: {
-                            xaxis: { title: 'Ordering cost' },
-                            yaxis: { title: 'Demand' },
-                            zaxis: { title: 'Total cost' },
-                        },
-                    }, { responsive: true, displaylogo: false });
-                })
-                .catch(err => console.error('3D surface error:', err));
-        });
     }
     window.StockflowEOQ = { init: initEOQ };
 

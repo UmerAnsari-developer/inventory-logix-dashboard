@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InventoryLogix — MCA Project Presentation</title>
+<style>
+@font-face { font-family: 'Inter'; src: local('Inter'), local('Segoe UI Variable Display'), local('Segoe UI'), local('system-ui'); }
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { height:100%; overflow:hidden; background:#F4F7FB; font-family:'Inter',system-ui,-apple-system,sans-serif; color:#0F2438; -webkit-font-smoothing:antialiased; }
+
+/* VIEWPORT FIT — mandatory base */
+.slide {
+  position:absolute; inset:0;
+  padding: clamp(20px, 2.4vw, 44px) clamp(24px, 3vw, 64px);
+  display:flex; flex-direction:column;
+  gap: clamp(12px, 1.4vw, 26px);
+  overflow:hidden;
+  opacity:0; visibility:hidden; transition:opacity .28s ease, visibility .28s ease;
+}
+.slide.active { opacity:1; visibility:visible; }
+
+:root {
+  --fs-title: clamp(2.2rem, 3.8vw, 4.2rem);
+  --fs-h1: clamp(1.6rem, 2.8vw, 2.8rem);
+  --fs-h2: clamp(1.2rem, 2.0vw, 1.9rem);
+  --fs-body: clamp(0.85rem, 1.2vw, 1.05rem);
+  --fs-sm: clamp(0.75rem, 1.0vw, 0.9rem);
+  --gap-sm: clamp(6px, 0.8vw, 14px);
+  --gap-md: clamp(10px, 1.2vw, 20px);
+  --gap-lg: clamp(16px, 1.8vw, 32px);
+}
+
+/* HEADER BAR */
+.header { flex:0 0 auto; display:flex; justify-content:space-between; align-items:flex-start; gap:var(--gap-md); min-height:0; }
+.brand { display:flex; flex-direction:column; gap:2px; }
+.brand__logo { width: clamp(36px, 0.9vw, 48px); height:auto; }
+.brand__name { font-size: clamp(1.0rem, 1.5vw, 1.4rem); font-weight:700; color:#0B2545; letter-spacing:-0.02em; }
+.brand__muted { font-size: clamp(0.65rem, 0.8vw, 0.8rem); color:#56677A; }
+.author { text-align:right; }
+.author__label { font-size: clamp(0.65rem, 0.8vw, 0.8rem); color:#56677A; text-transform:uppercase; letter-spacing:0.08em; font-weight:600; }
+.author__name { font-size: clamp(0.8rem, 1.0vw, 1.0rem); font-weight:500; color:#0F2438; }
+.slide--dark .brand__name { color:#FFFFFF; }
+.slide--dark .brand__muted { color:#A9BED0; }
+.slide--dark .author__label { color:#A9BED0; }
+.slide--dark .author__name { color:#FFFFFF; }
+
+/* BODY */
+.body { flex:1 1 auto; min-height:0; display:flex; flex-direction:column; gap:var(--gap-lg); }
+.split { flex:1; min-height:0; display:grid; grid-template-columns: 1fr 1fr; gap: clamp(20px, 2.4vw, 56px); align-items:center; }
+.split--reverse { direction:rtl; } .split--reverse > * { direction:ltr; }
+.split--70 { grid-template-columns: 1.2fr 0.8fr; }
+.split--60 { grid-template-columns: 1.1fr 0.9fr; }
+.split--stack { grid-template-columns: 1fr; }
+.split--auto { grid-template-columns: auto 1fr; }
+
+/* TYPOGRAPHY */
+.title { font-size:var(--fs-title); font-weight:700; line-height:1.1; color:#0B2545; letter-spacing:-0.02em; }
+.slide--dark .title { color:#FFFFFF; }
+.h1 { font-size:var(--fs-h1); font-weight:700; line-height:1.2; color:#0B2545; }
+.slide--dark .h1 { color:#FFFFFF; }
+.h2 { font-size:var(--fs-h2); font-weight:700; line-height:1.25; color:#0B2545; }
+.slide--dark .h2 { color:#FFFFFF; }
+.lead { font-size:var(--fs-body); line-height:1.6; color:#56677A; font-weight:400; }
+.slide--dark .lead { color:#A9BED0; }
+.body-text { font-size:var(--fs-body); line-height:1.6; color:#0F2438; }
+.slide--dark .body-text { color:#E8EEF4; }
+.muted { font-size:var(--fs-sm); color:#56677A; }
+.slide--dark .muted { color:#A9BED0; }
+.accent { color:#0E8A6A; font-weight:700; }
+.danger { color:#B3372C; font-weight:700; }
+.blue { color:#2D6CDF; font-weight:700; }
+.label { font-size:var(--fs-sm); color:#56677A; text-transform:uppercase; letter-spacing:0.08em; font-weight:600; }
+.slide--dark .label { color:#A9BED0; }
+.small { font-size:var(--fs-sm); line-height:1.5; }
+
+/* ACCENT LINE */
+.accent-line { width: clamp(60px, 8vw, 120px); height:4px; background:linear-gradient(90deg,#0E8A6A,#10B981); border-radius:2px; }
+.slide--dark .accent-line { background:linear-gradient(90deg,#10B981,#34D399); }
+
+/* CARDS */
+.card { background:#FFFFFF; border:1px solid #DEE6EF; border-radius: clamp(8px, 1vw, 12px); padding: clamp(14px, 1.6vw, 24px); box-shadow:0 2px 8px rgba(11,37,69,0.04), 0 1px 2px rgba(11,37,69,0.03); transition:transform .18s ease, box-shadow .18s ease; }
+.card:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(11,37,69,0.08), 0 2px 6px rgba(11,37,69,0.04); }
+.slide--dark .card { background:#102A43; border-color:#234466; }
+.card--accent { border-left:4px solid #0E8A6A; }
+.card--danger { border-left:4px solid #B3372C; }
+.card--blue { border-left:4px solid #2D6CDF; }
+.card--glass { background:rgba(255,255,255,0.85); backdrop-filter:blur(8px); border-color:rgba(11,37,69,0.1); }
+.slide--dark .card--glass { background:rgba(16,42,67,0.85); border-color:rgba(255,255,255,0.08); }
+
+/* SCREENSHOT */
+.shot-wrap { width:100%; aspect-ratio:16/9; max-height:100%; border-radius: clamp(8px, 1vw, 12px); overflow:hidden; border:1px solid #DEE6EF; background:#F4F7FB; box-shadow:0 4px 20px rgba(11,37,69,0.06); }
+.slide--dark .shot-wrap { border-color:#234466; background:#0B1B2B; }
+.shot { width:100%; height:100%; object-fit:contain; display:block; }
+.shot-badge { position:relative; top:-clamp(28px, 3vw, 40px); left:clamp(12px, 1.5vw, 20px); font-size:var(--fs-sm); color:#56677A; background:#FFFFFF; padding:4px 10px; border-radius:999px; box-shadow:0 2px 8px rgba(11,37,69,0.1); display:inline-block; white-space:nowrap; }
+.slide--dark .shot-badge { color:#A9BED0; background:#102A43; }
+
+/* LISTS */
+.bullets { display:flex; flex-direction:column; gap:var(--gap-sm); }
+.bullets li { font-size:var(--fs-body); line-height:1.55; color:#0F2438; display:flex; align-items:flex-start; gap:8px; }
+.slide--dark .bullets li { color:#E8EEF4; }
+.bullets li::before { content:""; width:6px; height:6px; border-radius:50%; background:#0E8A6A; flex-shrink:0; margin-top:6px; }
+.slide--dark .bullets li::before { background:#10B981; }
+.bullets--check li::before { content:"✓"; width:auto; height:auto; background:none; font-weight:700; color:#0E8A6A; font-size:0.9em; margin-top:4px; }
+.slide--dark .bullets--check li::before { color:#10B981; }
+.bullets--number { counter-reset:item; }
+.bullets--number li::before { content:counter(item); counter-increment:item; width: clamp(22px, 2.5vw, 28px); height: clamp(22px, 2.5vw, 28px); border-radius:50%; background:linear-gradient(135deg,#0E8A6A,#10B981); color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:700; font-size: clamp(0.7rem, 0.9vw, 0.85rem); margin-top:2px; }
+
+/* METRICS */
+.metrics { display:flex; flex-wrap:wrap; gap:var(--gap-md); }
+.metric { flex:1; min-width: clamp(160px, 20vw, 220px); background:#FFFFFF; border:1px solid #DEE6EF; border-radius: clamp(8px, 1vw, 12px); padding: clamp(14px, 1.6vw, 24px); text-align:center; box-shadow:0 2px 8px rgba(11,37,69,0.04); }
+.slide--dark .metric { background:#102A43; border-color:#234466; }
+.metric__value { font-size: clamp(2.0rem, 3.2vw, 3.0rem); font-weight:800; line-height:1.1; color:#0E8A6A; letter-spacing:-0.02em; }
+.metric__label { font-size:var(--fs-sm); color:#56677A; margin-top:6px; font-weight:500; }
+.slide--dark .metric__label { color:#A9BED0; }
+
+/* PROCESS STEPS */
+.steps { display:grid; grid-template-columns: repeat(auto-fit, minmax(clamp(200px, 22vw, 280px), 1fr)); gap:var(--gap-md); counter-reset:step; }
+.step { position:relative; padding: clamp(14px, 1.6vw, 24px); background:#FFFFFF; border:1px solid #DEE6EF; border-radius: clamp(8px, 1vw, 12px); }
+.slide--dark .step { background:#102A43; border-color:#234466; }
+.step::before { content:counter(step); counter-increment:step; position:absolute; top:-10px; left:-10px; width: clamp(36px, 4vw, 44px); height: clamp(36px, 4vw, 44px); border-radius:50%; background:linear-gradient(135deg,#0E8A6A,#10B981); color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:800; font-size: clamp(0.9rem, 1.2vw, 1.1rem); box-shadow:0 4px 12px rgba(14,138,106,0.3); }
+.step__title { font-size: clamp(1.0rem, 1.3vw, 1.2rem); font-weight:700; color:#0B2545; margin-bottom:6px; }
+.slide--dark .step__title { color:#FFFFFF; }
+.step__desc { font-size:var(--fs-body); line-height:1.5; color:#56677A; }
+.slide--dark .step__desc { color:#A9BED0; }
+
+/* TABLE */
+.table { width:100%; border-collapse:collapse; font-size:var(--fs-sm); }
+.table th, .table td { padding: clamp(8px, 1vw, 12px) clamp(10px, 1.2vw, 16px); text-align:left; border-bottom:1px solid #DEE6EF; }
+.slide--dark .table th, .slide--dark .table td { border-color:#234466; }
+.table th { font-weight:700; color:#0B2545; background:#F4F7FB; }
+.slide--dark .table th { color:#FFFFFF; background:#0B1B2B; }
+.table td { color:#0F2438; }
+.slide--dark .table td { color:#E8EEF4; }
+.table tr:last-child td { border-bottom:none; }
+.table tr:hover td { background:rgba(14,138,106,0.04); }
+.slide--dark .table tr:hover td { background:rgba(16,185,129,0.06); }
+
+/* TAGS */
+.tags { display:flex; flex-wrap:wrap; gap:var(--gap-sm); }
+.tag { font-size:var(--fs-sm); font-weight:600; padding:6px 12px; border-radius:999px; background:#E6F4EF; color:#0E8A6A; }
+.slide--dark .tag { background:rgba(14,138,106,0.15); color:#34D399; }
+.tag--proposed { background:#FEF3F2; color:#B3372C; }
+.slide--dark .tag--proposed { background:rgba(179,55,44,0.15); color:#F87171; }
+.tag--blue { background:#E8F0FE; color:#2D6CDF; }
+.slide--dark .tag--blue { background:rgba(45,108,223,0.15); color:#93C5FD; }
+
+/* GRID CARDS */
+.grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(clamp(200px, 22vw, 280px), 1fr)); gap:var(--gap-md); }
+.grid--3 { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 1100px) { .grid--3 { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 700px) { .grid--3 { grid-template-columns: 1fr; } }
+
+/* TWO-COLUMN DEFINITION LIST */
+.dl { display:grid; grid-template-columns: auto 1fr; gap:var(--gap-sm) var(--gap-md); font-size:var(--fs-body); line-height:1.6; }
+.dl dt { font-weight:700; color:#0B2545; }
+.slide--dark .dl dt { color:#FFFFFF; }
+.dl dd { color:#56677A; }
+.slide--dark .dl dd { color:#A9BED0; }
+
+/* HUD */
+#hud { position:fixed; right: clamp(12px, 1.5vw, 24px); bottom: clamp(12px, 1.5vw, 24px); z-index:50; display:flex; align-items:center; gap:8px; background:rgba(16,42,67,0.88); border:1px solid rgba(255,255,255,0.12); border-radius:999px; padding:6px 12px; backdrop-filter:blur(8px); opacity:0.3; transition:opacity .2s; }
+#hud:hover { opacity:1; }
+#hud button { background:rgba(255,255,255,0.1); border:0; color:#FFFFFF; width:32px; height:32px; border-radius:50%; cursor:pointer; font-size:16px; line-height:1; display:flex; align-items:center; justify-content:center; }
+#hud button:hover { background:#0E8A6A; }
+#counter { font-variant-numeric:tabular-nums; min-width:70px; text-align:center; font-weight:600; font-size: clamp(0.75rem, 1vw, 0.9rem); color:#FFFFFF; }
+#prog { position:fixed; left:0; top:0; height:3px; background:linear-gradient(90deg,#0E8A6A,#10B981); z-index:60; transition:width .28s ease; }
+#notes { position:fixed; left:0; right:0; bottom:0; max-height:42vh; overflow:auto; z-index:70; background:rgba(11,27,43,0.98); color:#D1DCE7; border-top:2px solid #0E8A6A; padding: clamp(14px, 1.8vw, 22px) clamp(20px, 2.5vw, 32px); font-size:var(--fs-body); line-height:1.7; display:none; white-space:pre-wrap; font-family:inherit; }
+#notes.open { display:block; }
+#hint { position:fixed; left: clamp(12px, 1.5vw, 24px); bottom: clamp(12px, 1.5vw, 24px); z-index:50; color:#A9BED0; background:rgba(16,42,67,0.82); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:7px 12px; font-size:var(--fs-sm); opacity:0.25; transition:opacity .2s; }
+#hint:hover { opacity:1; }
+#hint kbd { background:rgba(255,255,255,0.12); border-radius:4px; padding:1px 6px; font-family:inherit; }
+
+/* GRID OVERVIEW */
+#overview { position:fixed; inset:0; z-index:80; background:rgba(11,27,43,0.96); display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:32px; }
+#overview.open { display:flex; }
+#overview .thumbs { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:16px; max-width:90vw; }
+#overview .thumb { position:relative; aspect-ratio:16/9; border-radius:8px; overflow:hidden; background:#0B1B2B; border:2px solid transparent; transition:border-color .15s, transform .15s; cursor:pointer; }
+#overview .thumb:hover { border-color:#0E8A6A; transform:scale(1.02); }
+#overview .thumb.active { border-color:#10B981; }
+#overview .thumb img { width:100%; height:100%; object-fit:cover; }
+#overview .thumb span { position:absolute; left:0; right:0; bottom:0; padding:8px 12px; font-size:var(--fs-sm); font-weight:600; color:#FFFFFF; background:linear-gradient(180deg,rgba(11,27,43,0),rgba(11,27,43,0.95)); }
+#overview h2 { font-size: clamp(1.4rem, 2.2vw, 2.0rem); font-weight:700; color:#FFFFFF; margin-bottom:8px; }
+
+@media (prefers-reduced-motion:reduce) { *, *::before, *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; } html { scroll-behavior:auto; } }
+</style>
+</head>
+<body>
+<div id="prog"></div>
+<section class="slide" id="s1" aria-label="Title Slide" data-notes="Title slide. InventoryLogix is a Flask + PostgreSQL web application for centralized inventory and logistics management. Presented by Umer Ansari, MCA, DIMS Meerut, under the guidance of Dr. Sandeep Kumar, academic session 2026-2027. The screenshot on the right is the live dashboard of the running application."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><div class="split split--70"><div>
+<h1 class="title">InventoryLogix</h1>
+<div class="accent-line"></div>
+<p class="lead">Inventory Logistics Optimization Dashboard</p>
+<div class="dl" style="margin-top:clamp(12px,1.6vw,24px); max-width:540px;">
+  <dt>Programme</dt><dd>Master of Computer Applications (MCA)</dd>
+  <dt>Institute</dt><dd>DIMS Meerut</dd>
+  <dt>Project Guide</dt><dd>Dr. Sandeep Kumar</dd>
+  <dt>Academic Session</dt><dd>2026–2027</dd>
+</div>
+</div><div>
+<div class="shot-wrap"><div class="shot-badge">Live application — dashboard overview</div><img class="shot" src="Live_Application_Screenshots/02-dashboard.png" alt=""></div>
+</div></div></div></section><section class="slide" id="s2" aria-label="Project Overview" data-notes="Project overview. The application consolidates six verified capability areas. Every claim is backed by source code and the live application — see the Evidence Register. The 84+ stored procedures and 10 triggers figure comes from app/database/procedures.sql and triggers.sql."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><div class="split split--60"><div><h1 class="title">Project Overview</h1>
+<div class="accent-line"></div>
+<p class="lead">InventoryLogix centralizes inventory and logistics operations through a single web-based interface.</p><div class="grid grid--3"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Centralized inventory information</h3><p class="body-text">Products, suppliers, purchase orders and movements in one interface</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Product and supplier management</h3><p class="body-text">Structured master records with categorization and performance data</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Purchase order management</h3><p class="body-text">Creation, status tracking and retrieval of purchase records</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Inventory movement tracking</h3><p class="body-text">IN / OUT / adjustment / return transactions with stock reconciliation</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Database-driven record management</h3><p class="body-text">PostgreSQL with 84+ stored procedures and 10 triggers</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Web-based access to operations</h3><p class="body-text">Role-based access for viewer, manager and admin users</p></article></div></div><div><div class="shot-wrap"><div class="shot-badge">Dashboard — consolidated inventory view</div><img class="shot" src="Live_Application_Screenshots/02-dashboard.png" alt=""></div></div></div></div></section><section class="slide slide--dark" id="s3" aria-label="Problem Identification" data-notes="Problem identification. These are general operational problem statements common to inventory work, not measured findings about a specific organisation."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><div class="split split--70"><div><h1 class="title">Problem Identification</h1>
+<div class="accent-line"></div>
+<p class="lead">Inventory operations become difficult when records are maintained through disconnected or manual processes.</p><ul class="bullets bullets--number"><li><strong>Scattered inventory records</strong> — Difficulty accessing updated information</li><li><strong>Manual stock updates</strong> — Possibility of incorrect stock records</li><li><strong>Limited transaction visibility</strong> — Difficulty tracing inventory changes</li><li><strong>Disconnected supplier information</strong> — Additional effort in supplier coordination</li><li><strong>Manual purchase tracking</strong> — Difficulty monitoring purchase order status</li></ul><p class="lead" style="margin-top:var(--gap-lg); border-left:4px solid #0E8A6A; padding-left:16px;">A centralized inventory management solution is needed to improve information organization, transaction visibility and operational control.</p></div><div><div class="shot-wrap"><div class="shot-badge">Current state — fragmented inventory records</div><img class="shot" src="Live_Application_Screenshots/03-inventory-ledger.png" alt=""></div></div></div></div></section><section class="slide slide--dark" id="s4" aria-label="Objectives &amp; Scope" data-notes="Objectives and scope. The third column is explicitly OUTSIDE the current scope — these are not implemented features and must not be presented as such."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Project Objectives and Scope</h1>
+<div class="accent-line"></div>
+<div class="grid grid--3">
+  <div class="card card--accent"><h3 class="h2">Objectives</h3><ul class="bullets bullets--check" style="margin-top:12px;"><li>Develop a centralized web-based inventory management platform</li><li>Organize product and supplier information</li><li>Support purchase order management</li><li>Maintain inventory movement records</li><li>Provide database-backed inventory information</li><li>Improve accessibility and organization of inventory operations</li></ul></div>
+  <div class="card card--blue"><h3 class="h2">Included Scope</h3><ul class="bullets bullets--check" style="margin-top:12px;"><li>Product management</li><li>Supplier management</li><li>Purchase order management</li><li>Inventory movement and stock tracking</li><li>Dashboard and inventory information</li><li>Database integration and user access controls</li></ul></div>
+  <div class="card card--danger"><h3 class="h2">Outside Current Scope</h3><ul class="bullets" style="margin-top:12px;"><li>Automated demand forecasting</li><li>Anomaly detection</li><li>Multi-tenancy</li><li>Barcode scanning</li><li>Native mobile client</li><li>Supplier portal</li><li>WebSockets / push notifications</li><li>OAuth login</li></ul></div>
+</div>
+</div></section><section class="slide" id="s5" aria-label="Existing System &amp; Limitations" data-notes="Existing system and its limitations. The comparison describes the structural change, not a measured performance gain. Do not claim every manual limitation has been completely eliminated."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Existing System and its Limitations</h1>
+<div class="accent-line"></div>
+<p class="lead">Spreadsheet-based approach keeps product, supplier, purchase and stock information in separate files.</p><ul class="bullets bullets--check" style="margin-top:var(--gap-md); max-width:560px;"><li>Data duplicated across records</li><li>Manual updates introduce inconsistencies</li><li>Transaction tracking requires additional effort</li><li>Information distributed across multiple files</li><li>Access to consolidated information is difficult</li></ul>
+<table class="table" style="margin-top:var(--gap-lg); max-width:800px;">
+  <thead><tr><th>Existing Approach</th><th>InventoryLogix</th></tr></thead>
+  <tbody>
+    <tr><td>Separate product records</td><td>Centralized product information</td></tr>
+    <tr><td>Manual record maintenance</td><td>Application-based operations</td></tr>
+    <tr><td>Disconnected supplier information</td><td>Related database records</td></tr>
+    <tr><td>Difficult transaction tracing</td><td>Inventory movement records</td></tr>
+  </tbody>
+</table>
+<p class="muted" style="margin-top:var(--gap-md); font-style:italic;">InventoryLogix provides a centralized application and database structure for managing important inventory information.</p>
+</div></section><section class="slide" id="s6" aria-label="Proposed Solution" data-notes="Proposed solution. The operational flow at the bottom is the actual request path through the application factory in app/__init__.py and the route groups in app/routes/ui.py."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Proposed Solution — InventoryLogix</h1>
+<div class="accent-line"></div>
+<p class="lead">Centralized web interface supported by a relational database to organize inventory-related information and operations.</p><div class="grid grid--3"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Product Information Management</h3><p class="body-text">Centralized product catalogue with stock levels, categories and reorder points</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Supplier Information Management</h3><p class="body-text">Structured supplier records with performance metrics and lead times</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Purchase Order Processing</h3><p class="body-text">End-to-end PO lifecycle: draft → approved → in-transit → received</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Inventory Movement Tracking</h3><p class="body-text">Complete movement ledger: IN, OUT, adjustment and return</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Centralized Data Storage</h3><p class="body-text">PostgreSQL with 84+ stored procedures, 10 triggers and an SCD2 warehouse</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Dashboard-Based Information Access</h3><p class="body-text">Role-based interface for viewer, manager and admin users</p></article></div><p class="lead" style="margin-top:var(--gap-lg); text-align:center; font-weight:700; color:#0E8A6A;">User Interaction → Flask Application → Business Logic → PostgreSQL Database → Application Response</p></div></section><section class="slide slide--dark" id="s7" aria-label="Technology Stack" data-notes="Technology stack. Every entry verified against requirements.txt, application imports and deployment configuration."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Technology Stack</h1>
+<div class="accent-line"></div>
+<p class="lead">Four-layer stack confirmed from dependency files, imports and deployment config.</p><div class="grid grid--3"><article class="card card--blue"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Frontend</h3><p class="body-text">HTML5 · CSS3 · JavaScript · Jinja2 · Chart.js · Plotly · GSAP · Three.js</p></article><article class="card card--blue"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Backend</h3><p class="body-text">Python · Flask · Flask-Login · Flask-WTF / CSRF protection</p></article><article class="card card--blue"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Database</h3><p class="body-text">PostgreSQL (Supabase) · raw SQL · psycopg2 · 84+ SPs · 10 triggers · SCD2 warehouse</p></article><article class="card card--blue"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Dev &amp; Deployment</h3><p class="body-text">Git / GitHub · Gunicorn · Render · pytest automated test suite</p></article></div><p class="lead" style="margin-top:var(--gap-lg); text-align:center;">Presentation → Application → Data Access → PostgreSQL</p></div></section><section class="slide" id="s8" aria-label="System Architecture" data-notes="System architecture. This reflects the actual Flask codebase: application factory, blueprints under app/routes, service modules and a psycopg2 data layer over PostgreSQL."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">System Architecture</h1>
+<div class="accent-line"></div>
+<p class="lead">Four-layer architecture with directional data flow.</p><div class="grid grid--3"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Presentation Layer</h3><p class="body-text">Browser UI · HTML/CSS/JS · Jinja2-rendered pages</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Application Layer</h3><p class="body-text">Flask routes &amp; controllers · input validation · business logic · auth &amp; session mgmt</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Data Access Layer</h3><p class="body-text">Connection management · SQL queries · retrieval and update operations</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Database Layer</h3><p class="body-text">PostgreSQL · inventory · supplier · purchase order · movement · user records</p></article></div><p class="lead" style="margin-top:var(--gap-lg); text-align:center; font-weight:700; color:#0E8A6A;">User → Browser → Flask Route → Business Logic → SQL → PostgreSQL → Response</p></div></section><section class="slide" id="s9" aria-label="Database Design" data-notes="Database design. Figures from live database: 100 products, 36 suppliers, 88 purchase orders, 24,425 movements, 13 warehouse rows (10 active). dim_product DOES have product_name. The warehouse maintains SCD2 history in dim_product_scd, dim_supplier_scd, dim_warehouse_scd; dim_user also carries validity fields. Report joins use fm.product_key = dp.product_key; ETL maps by SKU."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Database Design</h1>
+<div class="accent-line"></div>
+<p class="lead">PostgreSQL organizes application information into related tables with PK/FK relationships, reducing duplication and preserving referential integrity.</p><div class="grid grid--3"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">User &amp; Authentication</h3><p class="body-text">User records, roles (viewer/manager/admin), sessions</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Product Information</h3><p class="body-text">100 products with SKUs, categories, stock levels, reorder points</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Supplier Information</h3><p class="body-text">36 suppliers with performance metrics and lead times</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Purchase Order Information</h3><p class="body-text">88 purchase orders with status tracking (draft/approved/in_transit/received)</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Inventory Movement</h3><p class="body-text">24,425 movements across IN, OUT, adjustment, return types</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Warehouse Analytics</h3><p class="body-text">13 warehouse rows, 10 active, with SCD2 history and daily fact tables</p></article></div><p class="muted" style="margin-top:var(--gap-md); text-align:center;">Warehouse layer: dim_product_scd, dim_supplier_scd, dim_warehouse_scd (SCD Type 2) with fact_movement_daily, fact_inventory_daily · join key fm.product_key = dp.product_key · ETL maps by SKU</p></div></section><section class="slide slide--dark" id="s10" aria-label="Functional Modules" data-notes="Functional modules. These are route groups inside app/routes/ui.py, not separate blueprints. Goods Receiving, Forecasting and Anomaly Detection are NOT implemented and are deliberately excluded."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Functional Modules of InventoryLogix</h1>
+<div class="accent-line"></div>
+<p class="lead">Five implemented route groups with role-based access (viewer / manager / admin).</p><div class="grid grid--3"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Dashboard</h3><p class="body-text">Consolidated view of inventory information and operational indicators</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Product Management</h3><p class="body-text">Product information organization and maintenance</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Supplier Management</h3><p class="body-text">Supplier-related records and information</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Purchase Order Management</h3><p class="body-text">Creation, maintenance and tracking of purchase orders</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Inventory Movement</h3><p class="body-text">Records of inventory-related movements and stock changes</p></article></div></div></section><section class="slide" id="s11" aria-label="Dashboard &amp; Application Interface" data-notes="Dashboard and application interface. Genuine screenshot of the running application on http://localhost:5000/dashboard captured in light theme. The displayed metrics come from the dashboard&#x27;s own batched queries."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><div class="split split--70"><div><h1 class="title">Dashboard &amp; Application Interface</h1>
+<div class="accent-line"></div>
+<p class="lead">Central entry point for users to access inventory information and modules.</p><div class="bullets bullets--number" style="margin-top:var(--gap-md); max-width:560px;"><li><strong>Navigation menu</strong> — Links to every implemented module</li><li><strong>Information cards</strong> — Headline inventory and value indicators</li><li><strong>Dashboard charts</strong> — Movement and supplier performance views</li><li><strong>Module access</strong> — Direct entry to products, suppliers, POs and movements</li></ul></div><div><div class="shot-wrap"><div class="shot-badge">Live capture — /dashboard</div><img class="shot" src="Live_Application_Screenshots/02-dashboard.png" alt=""></div></div></div></div></section><section class="slide" id="s12" aria-label="Product &amp; Inventory Management" data-notes="Product and inventory management. Stock information maintained through the inventory movement ledger. Trigger trg_validate_movement prevents negative stock and rejects invalid SKUs. Form fields and validation checked against the live product form."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><div class="split split--70"><div><h1 class="title">Product &amp; Inventory Management</h1>
+<div class="accent-line"></div>
+<p class="lead">Product identification, categorization, stock levels and record maintenance.</p><div class="grid" style="margin-top:var(--gap-md);"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Product Entry</h3><p class="body-text">Form input with server-side validation</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Validation</h3><p class="body-text">Server-side checks via stored procedures</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Database Storage</h3><p class="body-text">sp_product_create with trigger enforcement</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Product Listing</h3><p class="body-text">Retrieval &amp; display with filters</p></article></div></div><div><div class="shot-wrap"><div class="shot-badge">Live capture — inventory ledger</div><img class="shot" src="Live_Application_Screenshots/03-inventory-ledger.png" alt=""></div></div></div></div></section><section class="slide" id="s13" aria-label="Supplier &amp; Purchase Order Management" data-notes="Supplier and purchase order management. Note: there is no payment, delivery or supplier-portal functionality in this application, so those are excluded."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Supplier &amp; Purchase Order Management</h1>
+<div class="accent-line"></div>
+<p class="lead">Supplier records, purchase order creation, detail, status and retrieval.</p><div class="split split--reverse"><div><div class="shot-wrap"><div class="shot-badge">Live capture — suppliers</div><img class="shot" src="Live_Application_Screenshots/06-suppliers.png" alt=""></div></div><div><div class="shot-wrap"><div class="shot-badge">Live capture — purchase orders</div><img class="shot" src="Live_Application_Screenshots/07-purchase-orders.png" alt=""></div></div></div><div class="grid" style="margin-top:var(--gap-lg);"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Supplier details</h3><p class="body-text">Contact, performance and lead-time information</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Purchase order creation</h3><p class="body-text">Validated order entry saved through stored procedures</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Status tracking</h3><p class="body-text">draft → approved → in_transit → received</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Record retrieval</h3><p class="body-text">88 purchase orders stored and listed with filters</p></article></div></div></section><section class="slide" id="s14" aria-label="Inventory Movement &amp; Stock Tracking" data-notes="Inventory movement and stock tracking. 24,425 movement records stored. Trigger trg_validate_movement enforces valid SKUs and prevents negative stock. Below-ROP returns 20 rows from query while UI shows 19 — the discrepancy is disclosed."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><div class="split split--70"><div><h1 class="title">Inventory Movement &amp; Stock Tracking</h1>
+<div class="accent-line"></div>
+<p class="lead">Movement ledger, transaction history and automatic stock updates.</p><div class="bullets bullets--number" style="margin-top:var(--gap-md); max-width:560px;"><li><strong>Inventory Operation</strong> — User records a stock movement</li><li><strong>Movement Record</strong> — Type, SKU, quantity and warehouse</li><li><strong>Database Update</strong> — sp_movement_create + trigger validation</li><li><strong>Updated Inventory</strong> — Stock levels reconciled</li></ul></div><div><div class="shot-wrap"><div class="shot-badge">Live capture — inventory movements</div><img class="shot" src="Live_Application_Screenshots/10-movements.png" alt=""></div></div></div></div></section><section class="slide" id="s15" aria-label="Application Workflow" data-notes="Application workflow. Sequence matches implemented process: Flask-Login session authentication, module route, form handling with CSRF protection and server-side validation, stored-procedure data layer."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Application Workflow</h1>
+<div class="accent-line"></div>
+<p class="lead">Eight numbered steps from browser interaction to rendered response.</p><div class="steps"><div class="step"><div class="step__title">Step</div><div class="step__desc">User opens the InventoryLogix application</div></div><div class="step"><div class="step__title">Step</div><div class="step__desc">User authenticates with the implemented login process</div></div><div class="step"><div class="step__title">Step</div><div class="step__desc">User navigates to an available functional module</div></div><div class="step"><div class="step__title">Step</div><div class="step__desc">User enters or updates relevant information</div></div><div class="step"><div class="step__title">Step</div><div class="step__desc">Application validates the submitted information</div></div><div class="step"><div class="step__title">Step</div><div class="step__desc">Flask processes the request</div></div><div class="step"><div class="step__title">Step</div><div class="step__desc">PostgreSQL stores or retrieves the required records</div></div><div class="step"><div class="step__title">Step</div><div class="step__desc">Application displays the resulting information</div></div></div><p class="lead" style="margin-top:var(--gap-lg); text-align:center; font-weight:700; color:#0E8A6A;">Frontend templates → Flask routes → Business logic → Database queries → Browser response</p></div></section><section class="slide" id="s16" aria-label="Software Testing &amp; Validation" data-notes="Software testing and validation. Exact result: 846 passed, 1 failed, 1 skipped from 848 collected. Failure: tests/test_batch3_phase3.py:92 · Skip: tests/test_po_receive_p0.py:352 · DB isolation: inventory_db_test. 84 test files collected across auth, RBAC, REST API, security, service validation, caching, ETL and reporting."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Software Testing &amp; Validation</h1>
+<div class="accent-line"></div>
+<p class="lead">Automated pytest suite executed against a dedicated inventory_db_test database.</p><div class="metrics"><div class="metric"><div class="metric__value accent">846</div><div class="metric__label">Tests Passed</div></div><div class="metric"><div class="metric__value danger">1</div><div class="metric__label">Test Failed</div></div><div class="metric"><div class="metric__value muted">1</div><div class="metric__label">Test Skipped</div></div><div class="metric"><div class="metric__value muted">848</div><div class="metric__label">Total Collected</div></div></div><p class="muted" style="margin-top:var(--gap-md);">Failure: tests/test_batch3_phase3.py:92 · Skip: tests/test_po_receive_p0.py:352 · DB isolation: inventory_db_test</p><p class="label" style="margin-top:var(--gap-lg);">TEST CATEGORIES EXERCISED</p><ul class="bullets bullets--check"><li>Functional · input validation · boundary · invalid input · database operations · authentication & authorization · integration</li></ul><div style="margin-top:var(--gap-lg);"><div class="shot-wrap"><div class="shot-badge">Live monitoring view — /monitoring</div><img class="shot" src="Live_Application_Screenshots/20-monitoring.png" alt=""></div></div></div></section><section class="slide slide--dark" id="s17" aria-label="Results &amp; Implementation Highlights" data-notes="Results and implementation highlights. Only figures reproducible from the live database and repository are shown. No performance improvement, revenue saving, stockout reduction or adoption statistic is claimed."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Results and Implementation Highlights</h1>
+<div class="accent-line"></div>
+<p class="lead">A web-based application bringing important inventory management operations together in a centralized environment.</p><div class="grid grid--3"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Implemented Capabilities</h3><p class="body-text">Dashboard, product, supplier, purchase order and inventory movement modules</p><div class="label" style="margin-top:12px;">5 modules</div></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Technical Outcomes</h3><p class="body-text">Flask application factory, PostgreSQL stored procedures, trigger-enforced integrity</p><div class="label" style="margin-top:12px;">84+ SPs · 10 triggers</div></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px;">Testing Outcomes</h3><p class="body-text">Automated pytest suite against dedicated inventory_db_test database</p><div class="label" style="margin-top:12px;">846 passed</div></article></div><p class="label" style="margin-top:var(--gap-lg);">MEASURED PROJECT FIGURES</p><div class="metrics"><div class="metric"><div class="metric__value accent">100</div><div class="metric__label">products</div></div><div class="metric"><div class="metric__value accent">36</div><div class="metric__label">suppliers</div></div><div class="metric"><div class="metric__value accent">88</div><div class="metric__label">purchase orders</div></div><div class="metric"><div class="metric__value accent">24,425</div><div class="metric__label">movements</div></div><div class="metric"><div class="metric__value accent">107</div><div class="metric__label">routes</div></div><div class="metric"><div class="metric__value accent">84</div><div class="metric__label">test files</div></div></div></div></section><section class="slide slide--dark" id="s18" aria-label="Limitations &amp; Future Scope" data-notes="Limitations and future scope. Future column is explicitly labelled PROPOSED. Alert routing to email, Slack and webhooks IS already implemented and therefore does not belong in the future column."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Limitations and Future Scope</h1>
+<div class="accent-line"></div><div class="split"><div><h3 class="h2">Current Limitations</h3><ul class="bullets bullets--check" style="margin-top:12px;"><li>Limited integration with external systems</li><li>Limited automation of replenishment decisions</li><li>Dependence on accurate user-entered data</li><li>Scalability and deployment constraints</li><li>Limited reporting or export functionality</li></ul></div><div><h3 class="h2" style="color:#0E8A6A;">Future Enhancements — PROPOSED</h3><div class="tags" style="margin-top:12px;"><span class="tag tag--proposed">Advanced inventory reporting</span><span class="tag tag--proposed">Automated reorder recommendations</span><span class="tag tag--proposed">External ERP / accounting integration</span><span class="tag tag--proposed">Barcode-based operations</span><span class="tag tag--proposed">Multi-warehouse management</span><span class="tag tag--proposed">Mobile-friendly workflows</span></div></div></div><div style="margin-top:var(--gap-lg);"><div class="shot-wrap"><div class="shot-badge">Live capture — warehouses</div><img class="shot" src="Live_Application_Screenshots/19-warehouses.png" alt=""></div></div><p class="muted" style="text-align:center; font-style:italic;">Multi-warehouse management remains a proposed enhancement.</p></div></section><section class="slide" id="s19" aria-label="Conclusion" data-notes="Conclusion. Five takeaways, each traceable to the evidence register. The closing statement makes no performance or savings claim."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Conclusion</h1>
+<div class="accent-line"></div><p class="lead" style="margin-bottom:var(--gap-lg);">InventoryLogix demonstrates development of a centralized web-based application for organizing important inventory and logistics management activities. It combines a browser-based interface, Flask application logic and PostgreSQL database storage to support product management, supplier information, purchase order operations and inventory movement tracking.</p><div class="grid grid--3"><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px; color:#0E8A6A;">Centralized inventory information</h3><p class="body-text">Products, suppliers, purchase orders and movements in one interface</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px; color:#0E8A6A;">Structured database management</h3><p class="body-text">PostgreSQL with 84+ stored procedures and 10 triggers</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px; color:#0E8A6A;">Modular application design</h3><p class="body-text">Five route-group modules with role-based access</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px; color:#0E8A6A;">Web-based operational access</h3><p class="body-text">Browser interface for viewer, manager and admin users</p></article><article class="card card--accent"><h3 class="h2" style="font-size:var(--fs-h2);margin-bottom:8px; color:#0E8A6A;">Testing and validation</h3><p class="body-text">846 passed / 1 failed / 1 skipped from 848 collected</p></article></div><blockquote style="margin-top:var(--gap-lg); padding:clamp(16px,2vw,28px); background:linear-gradient(135deg,#E6F4EF,#F0FDF4); border-left:4px solid #0E8A6A; border-radius:0 8px 8px 0; font-size:var(--fs-body); line-height:1.6; color:#0B2545; font-style:italic;">"InventoryLogix provides a foundation for more organized and accessible inventory management, with opportunities for further automation and operational improvements."</blockquote></div></section><section class="slide" id="s20" aria-label="Thank You" data-notes="Thank you. Questions and discussion. The image is the live application login screen."><header class="header">
+  <div class="brand">
+    <img class="brand__logo" src="assets/template/logo.svg" alt="">
+    <span class="brand__name">InventoryLogix</span>
+    <span class="brand__muted">MCA Project Presentation</span>
+  </div>
+  <div class="author">
+    <div class="author__label">Presented by</div>
+    <div class="author__name">Umer Ansari</div>
+  </div>
+</header><div class="body"><h1 class="title">Thank You</h1>
+<div class="accent-line"></div>
+<p class="lead">Questions &amp; Discussion</p><p class="lead" style="text-align:center; margin-top:var(--gap-lg);">InventoryLogix · MCA Project Presentation · Umer Ansari</p><div style="margin-top:var(--gap-lg); max-width:520px; margin-left:auto; margin-right:auto;"><div class="shot-wrap"><div class="shot-badge">Live capture — login screen</div><img class="shot" src="Live_Application_Screenshots/01-login.png" alt=""></div></div></div></section>
+<div id="hint"><kbd>&larr;</kbd> <kbd>&rarr;</kbd> navigate &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>N</kbd> notes &nbsp; <kbd>G</kbd> grid overview</div>
+<div id="hud">
+  <button id="prev" aria-label="Previous slide">&#8592;</button>
+  <span id="counter">1 / 20</span>
+  <button id="next" aria-label="Next slide">&#8594;</button>
+  <button id="notes-toggle" aria-label="Toggle speaker notes" style="margin-left:8px;">📝</button>
+  <button id="grid-toggle" aria-label="Grid overview" style="margin-left:4px;">⊞</button>
+</div>
+<div id="notes" role="region" aria-label="Speaker notes"></div>
+<div id="overview" role="dialog" aria-label="Slide overview"><h2>Slide Overview</h2><div class="thumbs"></div></div>
+<script>
+(function(){
+  var slides=[].slice.call(document.querySelectorAll('.slide'));
+  var i=0, total=slides.length;
+  var hudC=document.getElementById('counter');
+  var prog=document.getElementById('prog');
+  var notesEl=document.getElementById('notes');
+  var overview=document.getElementById('overview');
+  var thumbs=overview.querySelector('.thumbs');
+
+  function fit(){ /* scale handled by CSS vw units */ }
+  function show(n){
+    i=Math.max(0,Math.min(total-1,n));
+    slides.forEach(function(s,k){ s.classList.toggle('active', k===i); });
+    hudC.textContent=(i+1)+' / '+total;
+    prog.style.width=((i+1)/total*100)+'%';
+    notesEl.textContent=slides[i].getAttribute('data-notes')||'No speaker notes.';
+    history.replaceState(null,'','#'+(i+1));
+    updateThumbs();
+  }
+  function updateThumbs(){
+    if(!thumbs) return;
+    thumbs.querySelectorAll('.thumb').forEach(function(t,k){
+      t.classList.toggle('active', k===i);
+    });
+  }
+  function buildThumbs(){
+    if(thumbs && thumbs.children.length) return;
+    slides.forEach(function(s,k){
+      var div=document.createElement('div'); div.className='thumb';
+      var img=document.createElement('img');
+      var first=s.querySelector('.shot');
+      img.src=first ? first.src : 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect fill="%230B1B2B" width="16" height="9"/></svg>';
+      var span=document.createElement('span'); span.textContent=s.getAttribute('aria-label')||('Slide '+(k+1));
+      div.appendChild(img); div.appendChild(span);
+      div.onclick=function(){ show(k); closeOverview(); };
+      thumbs.appendChild(div);
+    });
+  }
+  function openOverview(){ buildThumbs(); overview.classList.add('open'); }
+  function closeOverview(){ overview.classList.remove('open'); }
+
+  window.addEventListener('resize',fit); fit();
+  document.addEventListener('keydown',function(e){
+    if(overview.classList.contains('open')){
+      if(e.key==='Escape' || e.key==='g' || e.key==='G'){ e.preventDefault(); closeOverview(); }
+      return;
+    }
+    if(e.target.tagName==='INPUT' || e.target.tagName==='TEXTAREA') return;
+    if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){ e.preventDefault(); show(i+1); }
+    else if(e.key==='ArrowLeft'||e.key==='PageUp'){ e.preventDefault(); show(i-1); }
+    else if(e.key==='Home'){ show(0); }
+    else if(e.key==='End'){ show(total-1); }
+    else if(e.key==='f'||e.key==='F'){
+      if(!document.fullscreenElement){ document.documentElement.requestFullscreen().catch(function(){}); }
+      else{ document.exitFullscreen(); }
+    }
+    else if(e.key==='n'||e.key==='N'){
+      notesEl.classList.toggle('open');
+    }
+    else if(e.key==='g'||e.key==='G'){
+      openOverview();
+    }
+  });
+  document.getElementById('prev').onclick=function(){ show(i-1); };
+  document.getElementById('next').onclick=function(){ show(i+1); };
+  document.getElementById('notes-toggle').onclick=function(){ notesEl.classList.toggle('open'); };
+  document.getElementById('grid-toggle').onclick=function(){ openOverview(); };
+
+  var t=0;
+  window.addEventListener('wheel',function(e){
+    if(overview.classList.contains('open') || notesEl.classList.contains('open')) return;
+    var now=Date.now(); if(now-t<550) return; t=now;
+    if(Math.abs(e.deltaY)<12) return;
+    show(i+(e.deltaY>0?1:-1));
+  },{passive:true});
+
+  var sx=null, sy=null;
+  window.addEventListener('touchstart',function(e){ sx=e.touches[0].clientX; sy=e.touches[0].clientY; },{passive:true});
+  window.addEventListener('touchend',function(e){
+    if(sx===null) return;
+    var dx=e.changedTouches[0].clientX - sx;
+    var dy=e.changedTouches[0].clientY - sy;
+    sx=sy=null;
+    if(Math.abs(dx)>Math.abs(dy)){
+      if(Math.abs(dx)>55) show(i+(dx<0?1:-1));
+    }
+  },{passive:true});
+
+  var h=parseInt((location.hash||'#1').slice(1),10);
+  show(isNaN(h)?0:h-1);
+})();
+</script>
+</body>
+</html>

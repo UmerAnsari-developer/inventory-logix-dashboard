@@ -1,0 +1,31 @@
+InventoryLogix route -> rendered H1 check (Agent 04, 2026-12-14)
+Method: read-only HTTP GETs against http://localhost:5000 after a normal form login (demo account). No writes, no screenshots captured.
+
+slug                          status  H1 / behaviour
+01-login                     200     Welcome back  (anonymous)
+02-dashboard                 200     DASHBOARD OVERVIEW when authenticated; landing hero when logged out
+03-inventory-ledger          200     Inventory Ledger
+04-inventory-detail          200     Inventory Ledger   <-- REDIRECT /products/1 -> /inventory (no detail route)
+05-product-form              200     Create a product
+06-suppliers                 200     Supplier Directory
+07-purchase-orders           200     Purchase Orders
+08-reorder-alerts            200     Reorder Alerts      (/replenishment/alerts)
+09-procurement-queue         200     Procurement Queue   (/reorder-alerts)
+10-movements                 200     Movement Ledger
+11-movement-form             200     Stock Movement
+12-reports-overview          200     Analytics & Reports (tab=overview)
+13-reports-warehouse         200     Analytics & Reports (tab=warehouse)
+14-reports-supplier          200     Analytics & Reports (tab=supplier)
+15-reports-procurement       200     Analytics & Reports (tab=procurement)
+16-reports-sales             200     Analytics & Reports (tab=period)
+17-reports-inventory-health  200     Analytics & Reports (tab=reorder)
+18-eoq                       200     Economic Order Quantity
+19-warehouses                200     Warehouse Operations
+20-monitoring                200     System Monitoring
+
+Also observed during this check:
+- Unauthenticated burst of ~15 GETs -> HTTP 429 Too Many Requests (rate limiting active).
+- Login POST requires csrf_token from the login page (CSRF enforced).
+- Active-tab state of shots 12-17 measured from pixels (tab pill luminance 165 vs 237 background):
+  12=Executive Summary 13=Warehouse Analytics 14=Supplier Analytics 15=Procurement Analytics 16=Sales Performance 17=Inventory Health
+- Pixel diff 03 vs 04: 1,334 differing pixels concentrated at rows 832-857, cols 1238-1450 (bottom-right toast).

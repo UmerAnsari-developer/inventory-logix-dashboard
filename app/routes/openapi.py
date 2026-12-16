@@ -51,9 +51,8 @@ _PATHS: list[tuple[str, dict[str, str]]] = [
     ("/api/notifications", {"get": "List notifications for current user"}),
     ("/api/notifications/{notif_id}/read", {"post": "Mark one notification read"}),
     ("/api/notifications/read-all", {"post": "Mark all notifications read"}),
+    ("/api/data-refresh", {"post": "Trigger manual data feed generation"}),
     ("/api/openapi.json", {"get": "This OpenAPI 3.0 specification"}),
-    # ── /ai — EOQ ──
-    ("/ai/eoq/sensitivity", {"get": "EOQ sensitivity surface"}),
 ]
 
 

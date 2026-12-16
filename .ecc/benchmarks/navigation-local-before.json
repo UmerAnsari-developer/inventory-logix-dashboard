@@ -1,0 +1,662 @@
+{
+  "database": "inventory_db_test",
+  "results": [
+    {
+      "path": "/",
+      "status": 200,
+      "total_ms": {
+        "p50": 8.6,
+        "min": 8.1,
+        "max": 9.3
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.7,
+        "min": 1.5,
+        "max": 1.8
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.45
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.29
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.18
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.38
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.15
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.26
+        }
+      ]
+    },
+    {
+      "path": "/inventory",
+      "status": 200,
+      "total_ms": {
+        "p50": 7.1,
+        "min": 6.5,
+        "max": 7.8
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.7,
+        "min": 1.6,
+        "max": 2.2
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.62
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.58
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.2
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.39
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.15
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.26
+        }
+      ]
+    },
+    {
+      "path": "/suppliers",
+      "status": 200,
+      "total_ms": {
+        "p50": 30.1,
+        "min": 29.6,
+        "max": 33.5
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.8,
+        "min": 1.6,
+        "max": 2.1
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.49
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.31
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.19
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.38
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.17
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.28
+        }
+      ]
+    },
+    {
+      "path": "/purchase-orders",
+      "status": 200,
+      "total_ms": {
+        "p50": 79.7,
+        "min": 73.7,
+        "max": 94.9
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 2.3,
+        "min": 1.9,
+        "max": 2.7
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.62
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.36
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.18
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.6
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.2
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.31
+        }
+      ]
+    },
+    {
+      "path": "/movements",
+      "status": 200,
+      "total_ms": {
+        "p50": 39.4,
+        "min": 37.4,
+        "max": 57.3
+      },
+      "client_statements": {
+        "p50": 10,
+        "min": 10,
+        "max": 10
+      },
+      "client_db_execute_ms": {
+        "p50": 9.1,
+        "min": 8.9,
+        "max": 10.6
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.51
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.35
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.15
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.36
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.18
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.28
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.43
+        },
+        {
+          "sql": "SELECT id, sku, name FROM products ORDER BY sku",
+          "ms": 2.85
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.29
+        },
+        {
+          "sql": "SELECT id, username FROM users ORDER BY username",
+          "ms": 3.74
+        }
+      ]
+    },
+    {
+      "path": "/reports",
+      "status": 200,
+      "total_ms": {
+        "p50": 20.9,
+        "min": 20.4,
+        "max": 21.6
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.7,
+        "min": 1.6,
+        "max": 1.8
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.51
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.26
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.13
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.32
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.14
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.25
+        }
+      ]
+    },
+    {
+      "path": "/warehouses",
+      "status": 200,
+      "total_ms": {
+        "p50": 5.8,
+        "min": 5.4,
+        "max": 6.8
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.6,
+        "min": 1.5,
+        "max": 2.4
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.36
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.31
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.14
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.31
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.14
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.25
+        }
+      ]
+    },
+    {
+      "path": "/reorder-alerts",
+      "status": 200,
+      "total_ms": {
+        "p50": 17.4,
+        "min": 16.7,
+        "max": 18.0
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.7,
+        "min": 1.5,
+        "max": 1.8
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.45
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.28
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.15
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.38
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.25
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.29
+        }
+      ]
+    },
+    {
+      "path": "/eoq-calculator",
+      "status": 200,
+      "total_ms": {
+        "p50": 7.6,
+        "min": 7.1,
+        "max": 10.5
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.7,
+        "min": 1.4,
+        "max": 2.0
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.46
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.38
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.22
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.49
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.2
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.29
+        }
+      ]
+    },
+    {
+      "path": "/settings",
+      "status": 200,
+      "total_ms": {
+        "p50": 6.4,
+        "min": 5.1,
+        "max": 8.4
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.7,
+        "min": 1.5,
+        "max": 2.0
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.43
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.31
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.17
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.36
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.18
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.25
+        }
+      ]
+    },
+    {
+      "path": "/admin/users/",
+      "status": 200,
+      "total_ms": {
+        "p50": 85.7,
+        "min": 77.5,
+        "max": 135.5
+      },
+      "client_statements": {
+        "p50": 10,
+        "min": 10,
+        "max": 10
+      },
+      "client_db_execute_ms": {
+        "p50": 5.4,
+        "min": 4.2,
+        "max": 7.0
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.4
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.27
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.15
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.34
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.15
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.27
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.42
+        },
+        {
+          "sql": "SELECT * FROM sp_user_list_all()",
+          "ms": 2.27
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.53
+        },
+        {
+          "sql": "SELECT sp_audit_record(%s, %s, %s, %s, %s, %s)",
+          "ms": 0.58
+        }
+      ]
+    },
+    {
+      "path": "/admin/logs/",
+      "status": 200,
+      "total_ms": {
+        "p50": 469.2,
+        "min": 443.8,
+        "max": 483.2
+      },
+      "client_statements": {
+        "p50": 6,
+        "min": 6,
+        "max": 6
+      },
+      "client_db_execute_ms": {
+        "p50": 1.8,
+        "min": 1.8,
+        "max": 2.1
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.46
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.32
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.2
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.38
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.17
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.25
+        }
+      ]
+    },
+    {
+      "path": "/admin/user_activity_analytics/",
+      "status": 200,
+      "total_ms": {
+        "p50": 11.6,
+        "min": 10.2,
+        "max": 14.1
+      },
+      "client_statements": {
+        "p50": 16,
+        "min": 16,
+        "max": 16
+      },
+      "client_db_execute_ms": {
+        "p50": 4.8,
+        "min": 4.6,
+        "max": 7.0
+      },
+      "statements": [
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.55
+        },
+        {
+          "sql": "SELECT * FROM sp_user_find_by_id(%s)",
+          "ms": 0.41
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', '', true)",
+          "ms": 0.21
+        },
+        {
+          "sql": "SELECT 1 FROM user_sessions WHERE user_id = %s AND session_token = %s AND is_active LIMIT 1",
+          "ms": 0.56
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.66
+        },
+        {
+          "sql": "SELECT * FROM sp_dashboard_snapshot()",
+          "ms": 0.46
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.35
+        },
+        {
+          "sql": "SELECT DATE(created_at) AS day, COUNT(*) AS count FROM audit_log WHERE created_at >= %s AND created_at < %s GROUP BY DATE(created_at) ORDER BY day",
+          "ms": 0.62
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.15
+        },
+        {
+          "sql": "SELECT al.user_id, COUNT(*) AS count, u.username FROM audit_log al LEFT JOIN users u ON u.id = al.user_id WHERE al.user_id IS NOT NULL GROUP BY al.user_id, u.username ORDER BY count DESC LIMIT %s",
+          "ms": 1.25
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.19
+        },
+        {
+          "sql": "SELECT action, COUNT(*) AS count FROM audit_log GROUP BY action ORDER BY count DESC LIMIT %s",
+          "ms": 0.62
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.17
+        },
+        {
+          "sql": "SELECT id, user_id, action, target_type, target_id, detail, ip_address, created_at FROM audit_log ORDER BY created_at DESC LIMIT %s OFFSET %s",
+          "ms": 0.38
+        },
+        {
+          "sql": "SELECT set_config('app.current_user_id', %s, true)",
+          "ms": 0.17
+        },
+        {
+          "sql": "SELECT COUNT(*) as cnt FROM audit_log",
+          "ms": 0.28
+        }
+      ]
+    }
+  ]
+}

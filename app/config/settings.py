@@ -117,6 +117,14 @@ class Config:
     # threading behavior, byte-identical.
     JOB_QUEUE_ENABLED = _bool(os.environ.get("JOB_QUEUE_ENABLED"), False)
 
+    # Data Feed Configuration
+    RUN_DATA_FEED = _bool(os.environ.get("RUN_DATA_FEED"), False)
+    DATA_FEED_CHUNK_SIZE = int(os.environ.get("DATA_FEED_CHUNK_SIZE", "20"))
+    DATA_FEED_MAX_PER_PRODUCT = int(os.environ.get("DATA_FEED_MAX_PER_PRODUCT", "1"))
+    DATA_FEED_MAX_QUANTITY = int(os.environ.get("DATA_FEED_MAX_QUANTITY", "100"))
+    DATA_FEED_RUNS_PER_DAY = int(os.environ.get("DATA_FEED_RUNS_PER_DAY", "3"))
+    DATA_FEED_DRY_RUN = _bool(os.environ.get("DATA_FEED_DRY_RUN"), False)
+
     @classmethod
     def psycopg2_params(cls) -> dict:
         if cls.DATABASE_URL:
@@ -152,6 +160,11 @@ class TestingConfig(Config):
     JOB_QUEUE_ENABLED = False
     # Default to a test-specific DB name to avoid hitting production data
     DB_NAME = os.environ.get("TEST_DB_NAME", "inventory_db_test")
+    # Ensure repair SQL runs on existing DB during tests (auth_pending, sp_auth_start)
+    RUN_REPAIR_SQL_ON_STARTUP = True
+    RUN_DATA_FEED = True
+    DATA_FEED_DRY_RUN = True
+    DATA_FEED_CHUNK_SIZE = 5
 
 
 _CONFIGS = {

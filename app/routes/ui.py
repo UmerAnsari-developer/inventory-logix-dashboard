@@ -29,7 +29,7 @@ from ..repositories import (
     WarehouseRepository,
 )
 from ..services import MovementService, ProductService, SettingsService, SupplierService
-from ..utils import days_of_cover, format_money_display
+from ..utils import api_response, days_of_cover, format_money_display
 from ..utils.cache import (
     api_cache,
     dashboard_cache,
@@ -3121,6 +3121,19 @@ def monitoring_run_etl():
     monitoring_cache.invalidate("")  # bust so the page shows fresh ETL state
     flash("ETL rebuild started in background", "success")
     return redirect(url_for("ui.monitoring"))
+
+
+@ui_bp.route("/api/data-refresh", methods=["POST"])
+@login_required
+def data_refresh():
+    from app.services.job_queue_service import JobQueueService
+    job_id = JobQueueService.enqueue(
+        "generate_data_feed",
+        {"chunk_size": 20, "run_number": 1, "manual": True},
+        priority=10,
+        delay_seconds=0
+    )
+    return api_response({"job_id": job_id, "message": "Data refresh triggered"})
 
 
 def _landing_stats():

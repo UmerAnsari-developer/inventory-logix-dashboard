@@ -240,3 +240,14 @@ def make_key(**kwargs) -> str:
         # match invalidate("prefix:") busts used by movement/PO/supplier writes.
         return f"{prefix}:{body}"
     return body
+
+
+# Legacy compatibility for data_feed_service
+def cache_get(key: str, default=None):
+    """Get value from global cache."""
+    return global_cache.get(key, default)
+
+
+def cache_set(key: str, value: Any, ttl: float | None = None) -> None:
+    """Set value in global cache."""
+    global_cache.set(key, value, ttl)

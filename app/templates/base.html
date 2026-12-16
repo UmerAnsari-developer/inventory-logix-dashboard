@@ -41,7 +41,7 @@
     })();
   </script>
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=d2fb31ac" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=d2fb31ad" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-features.css') }}?v=b40fe920" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=7ff89f72" />
   <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}?v=ddb8b099" defer></script>
@@ -213,8 +213,25 @@
             </div>
           </div>
         </nav>
-        <button class="top-action" id="notificationButton" data-count="{{ reorder_count }}"
-          aria-label="View notifications">&#9675;<span class="notification-dot"></span></button>
+        <button class="top-action" id="themeToggleButton" aria-label="Toggle theme" title="Toggle light/dark mode">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5"/>
+            <line x1="12" y1="1" x2="12" y2="3"/>
+            <line x1="12" y1="21" x2="12" y2="23"/>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+            <line x1="1" y1="12" x2="3" y2="12"/>
+            <line x1="21" y1="12" x2="23" y2="12"/>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+          </svg>
+        </button>
+        <button class="top-action" id="dataRefreshButton" aria-label="Refresh data feed" title="Generate data feed">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+          </svg>
+        </button>
         <div class="user-menu-wrap">
           <button type="button" class="user-chip" id="userMenuButton" aria-haspopup="true" aria-expanded="false"
             aria-controls="userDropdown">
@@ -300,57 +317,43 @@
   {% endblock %}
   {% if current_user.is_authenticated %}
   <script nonce="{{ csp_nonce }}">
-    (function () {
-      var btn = document.getElementById('notificationButton');
-      if (!btn) return;
-      var dd = document.createElement('div');
-      dd.className = 'notif-dropdown';
-      dd.id = 'notifDropdown';
-      dd.style.display = 'none';
-      btn.parentNode.insertBefore(dd, btn.nextSibling);
-      var loaded = false;
-
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (dd.style.display === 'block') { dd.style.display = 'none'; return; }
-        if (!loaded) fetchNotifs();
-        dd.style.display = 'block';
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('themeToggleButton');
+      const saved = localStorage.getItem('stockflow-theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', saved);
+      btn.addEventListener('click', () => {
+        const current = document.documentElement.getAttribute('data-theme');
+        const next = current === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('stockflow-theme', next);
+        localStorage.setItem('theme', next);
       });
-
-      document.addEventListener('click', function (e) {
-        if (!e.target.closest('#notificationButton') && !e.target.closest('#notifDropdown')) {
-          dd.style.display = 'none';
+    });
+  </script>
+  <script nonce="{{ csp_nonce }}">
+    document.addEventListener('DOMContentLoaded', () => {
+      const btn = document.getElementById('dataRefreshButton');
+      if (!btn) return;
+      const svg = btn.innerHTML;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.innerHTML = '⏳';
+        try {
+          const token = document.querySelector('meta[name="csrf-token"]').content;
+          const resp = await fetch('/api/data-refresh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token }
+          });
+          const data = await resp.json();
+          showToast('Data refresh triggered (Job ID: ' + data.job_id + ')', 'success');
+        } catch (e) {
+          showToast('Failed to trigger refresh', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.innerHTML = svg;
         }
       });
-
-      function fetchNotifs() {
-        var token = document.querySelector('meta[name="csrf-token"]').content;
-        fetch('/api/notifications', { headers: { 'X-CSRFToken': token } })
-          .then(function (r) { return r.json(); })
-          .then(function (d) {
-            var items = (d.data && d.data.notifications) || [];
-            if (!items.length) {
-              dd.innerHTML = '<div class="notif-empty">No notifications</div>';
-              loaded = true;
-              return;
-            }
-            var html = '<div class="notif-header">Notifications</div>';
-            for (var i = 0; i < items.length; i++) {
-              var n = items[i];
-              html += '<a href="' + (n.link ? n.link : '/inventory') + '" class="notif-item' + (n.is_read ? '' : ' notif-unread') + '">'
-                + '<div class="notif-icon">' + (n.icon || '&#9675;') + '</div>'
-                + '<div class="notif-body">'
-                + '<div class="notif-title">' + (n.title || '') + '</div>'
-                + '<div class="notif-msg">' + (n.message || '') + '</div>'
-                + '<div class="notif-time">' + (n.created_at || '') + '</div>'
-                + '</div></a>';
-            }
-            html += '<a href="/inventory" class="notif-view-all">View all notifications</a>';
-            dd.innerHTML = html;
-            loaded = true;
-          });
-      }
-    })();
+    });
   </script>
   {% endif %}
 </body>
