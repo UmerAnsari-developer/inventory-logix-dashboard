@@ -14,6 +14,7 @@ directly in the user's email client without being blocked.
 from __future__ import annotations
 
 import logging
+import re
 import smtplib
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
@@ -30,6 +31,13 @@ except Exception:
     _HAS_SENDGRID = False
 
 LOGGER = logging.getLogger(__name__)
+
+_SENDGRID_KEY_RE = re.compile(r"SG\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
+
+
+def _redact_key(text: str) -> str:
+    """Mask SendGrid API keys so failed-request logs never leak credentials."""
+    return _SENDGRID_KEY_RE.sub("SG.***", text)
 
 
 class Mailer:
@@ -50,7 +58,7 @@ class Mailer:
     @staticmethod
     def _send_via_sendgrid(to_email: str, username: str, reset_link: str) -> bool:
         cfg = current_app.config
-        api_key = cfg.get("SENDGRID_API_KEY")
+        api_key = (cfg.get("SENDGRID_API_KEY") or "").strip()
         if not api_key:
             return False
         try:
@@ -73,7 +81,10 @@ class Mailer:
             response = sg.client.mail.send.post(request_body=mail.get())
             return 200 <= response.status_code < 300
         except Exception as exc:
-            LOGGER.exception("SendGrid send failed to %s: %s", to_email, exc)
+            LOGGER.error(
+                "SendGrid send failed to %s: %s: %s",
+                to_email, type(exc).__name__, _redact_key(str(exc)),
+            )
             return False
 
     @staticmethod
@@ -112,7 +123,7 @@ class Mailer:
         cfg = current_app.config
         
         # Try SendGrid first (HTTPS, works on free tier)
-        if cfg.get("SENDGRID_API_KEY"):
+        if (cfg.get("SENDGRID_API_KEY") or "").strip():
             return Mailer._send_via_sendgrid(to_email, username, reset_link)
 
         # Fallback to SMTP
@@ -264,9 +275,10 @@ class Mailer:
         """
 
         cfg = current_app.config
-        if cfg.get("SENDGRID_API_KEY"):
+        api_key = (cfg.get("SENDGRID_API_KEY") or "").strip()
+        if api_key:
             try:
-                sg = sendgrid.SendGridAPIClient(api_key=cfg["SENDGRID_API_KEY"])
+                sg = sendgrid.SendGridAPIClient(api_key=api_key)
                 mail = Mail(
                     Email(cfg["MAIL_FROM"], "InventoryLogix"), To(to_email),
                     subject, Content("text/plain", plain), Content("text/html", html),
@@ -274,7 +286,10 @@ class Mailer:
                 response = sg.client.mail.send.post(request_body=mail.get())
                 return 200 <= response.status_code < 300
             except Exception as exc:
-                LOGGER.exception("SendGrid report notification failed to %s: %s", to_email, exc)
+                LOGGER.error(
+                    "SendGrid report notification failed to %s: %s: %s",
+                    to_email, type(exc).__name__, _redact_key(str(exc)),
+                )
                 return False
 
         if not cfg.get("SMTP_HOST"):

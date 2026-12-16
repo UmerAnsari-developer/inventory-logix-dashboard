@@ -187,6 +187,53 @@ def test_mailer_fallback_log_omits_reset_link(app, caplog, monkeypatch):
     assert "victim@example.test" in caplog.text
 
 
+def test_sendgrid_key_whitespace_is_stripped(app, monkeypatch):
+    """Keys pasted with a trailing newline must not break the HTTP auth header."""
+    captured = {}
+
+    class FakeClient:
+        def __init__(self, api_key=None):
+            captured["api_key"] = api_key
+            self.client = self
+            self.mail = self
+            self.send = self
+
+        def post(self, request_body=None):
+            class _Response:
+                status_code = 202
+
+            return _Response()
+
+    monkeypatch.setattr("app.services.mailer.sendgrid.SendGridAPIClient", FakeClient)
+    monkeypatch.setitem(app.config, "SENDGRID_API_KEY", "SG.abc123.key456\n")
+    monkeypatch.setitem(app.config, "MAIL_FROM", "from@example.test")
+    with app.test_request_context():
+        assert Mailer.send_password_reset("to@example.test", "to", "http://x/reset") is True
+    assert captured["api_key"] == "SG.abc123.key456"
+
+
+def test_sendgrid_failure_log_redacts_api_key(app, caplog, monkeypatch):
+    """A failed request must never write the API key into the logs."""
+
+    class FailingClient:
+        def __init__(self, api_key=None):
+            self.client = self
+            self.mail = self
+            self.send = self
+
+        def post(self, request_body=None):
+            raise ValueError("Invalid header value b'Bearer SG.SECRETKEYVALUE.PART\\n'")
+
+    monkeypatch.setattr("app.services.mailer.sendgrid.SendGridAPIClient", FailingClient)
+    monkeypatch.setitem(app.config, "SENDGRID_API_KEY", "SG.SECRETKEYVALUE.PART")
+    monkeypatch.setitem(app.config, "MAIL_FROM", "from@example.test")
+    with app.test_request_context():
+        with caplog.at_level(logging.ERROR, logger="app.services.mailer"):
+            assert Mailer.send_password_reset("to@example.test", "to", "http://x/reset") is False
+    assert "SECRETKEYVALUE" not in caplog.text
+    assert "SendGrid send failed" in caplog.text
+
+
 # ── F2: password reset / admin revoke must invalidate live sessions ──────────
 
 def test_reset_password_revokes_live_session(app, throwaway_user, captured_mail):
