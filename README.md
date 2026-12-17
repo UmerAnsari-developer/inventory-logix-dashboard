@@ -32,11 +32,12 @@ and Three.js 3D backgrounds.
   `dim_date`, `fact_inventory_daily`, and `fact_movement_monthly`. Stock walk
   clamping ensures inventory accuracy. Warehouse monitoring dashboard at
   `/monitoring`.
-- **Automated data feed** — `DataFeedService` generates synthetic IN/OUT
-  movements 5×/day via pg_cron, with circuit breakers (stock violations ≥5,
-  FK violations ≥3, error rate >1%), dry-run mode, and safe quantity
-  generation (OUT qty ≤ current stock). Manual **Data Refresh** button in the
+- **Data feed generator** — `DataFeedService` generates synthetic IN/OUT
+  movements with circuit breakers (stock violations ≥5, FK violations ≥3,
+  error rate >1%), dry-run mode, and safe quantity generation
+  (OUT qty ≤ current stock). Manual **Data Refresh** button in the
   menu bar triggers immediate feed generation via `/api/data-refresh`.
+  (pg_cron 5×/day scheduling removed; run on demand or from external scheduler.)
 - **Security** — CSP nonces on all inline scripts + import maps, per-request
   nonce generation, password hashing, parameterised SQL, rate limiting, audit
   logging, account lockout, secure session cookies, and soft-validated forms.
@@ -81,7 +82,7 @@ and Three.js 3D backgrounds.
 │   │   ├── etl.py               # ETL pipeline + stock walk clamping
 │   │   ├── seed.py              # Demo data seeding (DataCo / synthetic)
 │   │   ├── connection.py        # Pool management + lazy health-check + bootstrap
-│   │   └── migrations/          # pg_cron schedules (data feed, 5×/day)
+│   │   └── migrations/          # Schema + data migrations (Alembic)
 │   ├── monitoring/              # System alert generation + dedup
 │   │   └── alerts.py            # ETL/backup/pool failure alerts
 │   ├── repositories/            # SQL CRUD per entity
@@ -352,13 +353,12 @@ the same stored procedure and trigger validation as manual entry.
   violations reach 3, or the error rate exceeds 1%.
 - **Dry run** — `DATA_FEED_DRY_RUN=true` logs the planned movements without
   committing them.
-- **Scheduling** — `app/database/migrations/add_data_feed_cron_schedules.sql`
-  registers five pg_cron runs/day (06:00, 10:00, 14:00, 18:00, 22:00) that
-  enqueue `generate_data_feed` jobs. Without pg_cron, enqueue the same task from
-  any external scheduler.
+- **Scheduling** — pg_cron scheduling removed. To run periodically, enqueue
+  `generate_data_feed` jobs from an external scheduler (cron, systemd, etc.)
+  or call `DataFeedService.run()` directly from a script/cron.
 - **Manual run** — the menu-bar **Data Refresh** button POSTs
-  `/api/data-refresh`, which enqueues the job. It needs a running job-queue
-  worker (see above); otherwise the job stays `pending`.
+  `/api/data-refresh`, which runs the data feed synchronously and returns
+  the result immediately.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
@@ -475,6 +475,8 @@ breakers).
   password-reset token/rate-limit fixes (login 5/min, reset 5/hour,
   forgot-password unlimited), and the EOQ 3D sensitivity surface + cost-curve
   chart removed (calculator and per-product table stay).
+- **2026-12-17 — Data feed scheduling removed:** pg_cron 5×/day schedules deleted;
+  data feed now runs on-demand via **Data Refresh** button or external scheduler.
 - **2026-10-18 — Feature removal (forecast/anomaly):** Demand Forecasting and
   Anomaly Detection were removed end-to-end (routes, services, ML modules,
   templates, JS/CSS, tests, requirements). The seven feature tables were

@@ -3126,14 +3126,19 @@ def monitoring_run_etl():
 @ui_bp.route("/api/data-refresh", methods=["POST"])
 @login_required
 def data_refresh():
-    from app.services.job_queue_service import JobQueueService
-    job_id = JobQueueService.enqueue(
-        "generate_data_feed",
-        {"chunk_size": 20, "run_number": 1, "manual": True},
-        priority=10,
-        delay_seconds=0
+    from app.services.data_feed_service import DataFeedService, DataFeedConfig, run_data_feed
+    
+    config = DataFeedConfig(
+        enabled=True,
+        chunk_size=20,
+        max_per_product=1,
+        max_quantity=100,
+        max_total=100,
+        dry_run=False,
     )
-    return api_response({"job_id": job_id, "message": "Data refresh triggered"})
+    service = DataFeedService(config)
+    result = service.run()
+    return api_response({"result": result, "message": "Data refresh completed"})
 
 
 def _landing_stats():

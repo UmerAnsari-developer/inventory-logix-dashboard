@@ -29,29 +29,6 @@ from .repositories import UserRepository
 from .services.data_feed_service import DataFeedService, DataFeedConfig, run_data_feed
 from .services.job_queue_service import JobQueueService
 from .routes import ai_bp, api_bp, auth_bp, ui_bp
-
-def _data_feed_handler(payload: dict) -> dict:
-    """Handler for generate_data_feed job queue task.
-    
-    Accepts payload with optional overrides:
-    - chunk_size: batch size for product processing
-    - max_per_product: max movements per product
-    - max_quantity: max quantity per movement
-    - max_total: max total movements per run
-    - dry_run: if true, don't commit movements
-    """
-    config = DataFeedConfig(
-        enabled=True,  # Job queue invocation implies enabled
-        chunk_size=payload.get("chunk_size", 50),
-        max_per_product=payload.get("max_per_product", 3),
-        max_quantity=payload.get("max_quantity", 50),
-        max_total=payload.get("max_total", 100),
-        dry_run=payload.get("dry_run", False),
-    )
-    service = DataFeedService(config)
-    return service.run()
-
-JobQueueService.register_handler("generate_data_feed", _data_feed_handler)
 from .routes.openapi import openapi_bp
 from .routes.admin.backup_routes import admin_backup_bp
 from .routes.admin.log_viewer_routes import admin_log_viewer_bp
