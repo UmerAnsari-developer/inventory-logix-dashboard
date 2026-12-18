@@ -45,6 +45,18 @@ def queue_enabled(app):
 
 
 @pytest.fixture(autouse=True)
+def _clean_job_queue(app):
+    """Clean job_queue before and after each test to avoid interference from old ETL jobs."""
+    with app.app_context():
+        with get_cursor(commit=True) as cur:
+            cur.execute("DELETE FROM job_queue WHERE task_name = 'run_etl'")
+    yield
+    with app.app_context():
+        with get_cursor(commit=True) as cur:
+            cur.execute("DELETE FROM job_queue WHERE task_name = 'run_etl'")
+
+
+@pytest.fixture(autouse=True)
 def _wait_for_background_threads():
     """Wait for in-flight ``*_run`` daemon threads from prior tests, wait for
     the ETL route lock to release, then clean stale restore advisory locks

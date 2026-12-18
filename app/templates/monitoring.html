@@ -7,13 +7,6 @@
     <h1>System Monitoring</h1>
     <p class="heading-note">Session activity, login history, and ETL status</p>
   </div>
-  <div class="page-actions">
-    <form method="POST" action="{{ url_for('ui.monitoring_run_etl') }}" style="display:inline"
-          data-confirm="Rebuild the data warehouse? This may take a while.">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-      <button type="submit" class="btn btn-primary">Run Warehouse ETL</button>
-    </form>
-  </div>
 </div>
 
 <!-- Active Sessions -->

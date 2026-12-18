@@ -14,7 +14,7 @@ auth_bp = Blueprint("auth", __name__, url_prefix="/auth", template_folder="../te
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("5 per minute")
+@limiter.limit("10 per minute")
 def login():
     if current_user.is_authenticated:
         return redirect(_role_home(current_user.role))

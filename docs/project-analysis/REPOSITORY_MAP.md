@@ -473,8 +473,8 @@ bootstrap_database() / flask etl-db / /monitoring "Run ETL"
 | `product_form.html` | `templates/` | `GET/POST /products/new`, `/products/<id>/edit` | Create/edit product form (validation, dynamic sections) |
 | `product_detail.html` | `templates/` | `GET /products/<id>` | Product detail view + recent movement history |
 | `movement_form.html` | `templates/` | `GET/POST /movements/new` | Record stock movement form (type, quantity, notes) |
-| `suppliers.html` | `templates/` | `GET/POST /suppliers` | Supplier management page (list, create/edit) |
-| `purchase_orders.html` | `templates/` | `GET/POST /purchase-orders` | Purchase order kanban board (status columns) |
+| `suppliers.html` | `templates/` | `GET/POST /suppliers` | Supplier management page (list, create/edit); the create form requires ≥1 product row (product fields mirror `product_form.html`), supplier names are unique among active rows, submit button pinned in the modal footer |
+| `purchase_orders.html` | `templates/` | `GET/POST /purchase-orders` | Purchase order kanban board (status columns); create form filters products by the selected supplier (server enforces the same rule) |
 | `reorder_alerts.html` | `templates/` | `GET /reorder-alerts` | Low stock alerts + auto-reorder draft PO generation |
 | `warehouses.html` | `templates/` | `GET /warehouses` | Warehouse analytics (star schema: turns, dor, efficiency) |
 | `reports.html` | `templates/` | `GET/POST /reports` | Filtered analytics reports (breakdown, KPIs, trends, top SKUs) |
@@ -638,6 +638,7 @@ bootstrap_database() / flask etl-db / /monitoring "Run ETL"
 | GET | `/api/dashboard/live` | `api.dashboard_live` | — |
 | GET | `/api/products` | `api.list_products` | 120/min |
 | GET | `/api/products/<id>` | `api.get_product` | — |
+| GET | `/api/products/by-supplier/<supplier_id>` | `api.list_products_by_supplier` | 120/min |
 | POST | `/api/products` | `api.create_product` | 30/min |
 | PUT | `/api/products/<id>` | `api.update_product` | 30/min |
 | DELETE | `/api/products/<id>` | `api.delete_product` | 30/min |

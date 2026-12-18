@@ -35,6 +35,9 @@ _PATHS: list[tuple[str, dict[str, str]]] = [
         "put": "Update product",
         "delete": "Delete product (soft delete)",
     }),
+    ("/api/products/by-supplier/{supplier_id}", {
+        "get": "List products of one supplier (PO form dropdown)",
+    }),
     ("/api/suppliers", {"get": "List suppliers", "post": "Create supplier"}),
     ("/api/suppliers/{supplier_id}", {"get": "Get supplier by id"}),
     ("/api/purchase-orders", {"post": "Create purchase order"}),
@@ -51,7 +54,6 @@ _PATHS: list[tuple[str, dict[str, str]]] = [
     ("/api/notifications", {"get": "List notifications for current user"}),
     ("/api/notifications/{notif_id}/read", {"post": "Mark one notification read"}),
     ("/api/notifications/read-all", {"post": "Mark all notifications read"}),
-    ("/api/data-refresh", {"post": "Trigger manual data feed generation"}),
     ("/api/openapi.json", {"get": "This OpenAPI 3.0 specification"}),
 ]
 

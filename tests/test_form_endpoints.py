@@ -107,6 +107,267 @@ def _cleanup(app):
 
 def test_supplier_create_form(app, auth_client):
     name = f"Form Supplier {RUN}"
+    sku = f"FORM-{RUN}-SUP"
+    resp = auth_client.post("/suppliers", data={
+        "name": name, "location": "Testville", "lead_days": "7",
+        "spend_amount": "1500.00", "reliability": "91", "tone": "green",
+        "product_sku": sku,
+        "product_name": "Form Supplier Product",
+        "product_category": "Test",
+        "product_warehouse": "WH-Test",
+        "product_reorder_point": "5",
+        "product_unit_price": "9.99",
+    })
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/suppliers")
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (name,)
+    ) == 1
+
+    # The supplier's product is created and linked to that supplier.
+    assert _count(
+        app,
+        "SELECT COUNT(*) AS cnt FROM products "
+        "WHERE sku = %s AND deleted_at IS NULL "
+        "AND supplier_id = (SELECT id FROM suppliers WHERE name = %s)",
+        (sku, name),
+    ) == 1
+    with app.app_context():
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT name, category, warehouse, reorder_point, unit_price "
+                "FROM products WHERE sku = %s",
+                (sku,),
+            )
+            row = cur.fetchone()
+    assert row["name"] == "Form Supplier Product"
+    assert row["category"] == "Test"
+    assert row["warehouse"] == "WH-Test"
+    assert int(row["reorder_point"]) == 5
+    assert float(row["unit_price"]) == 9.99
+
+    # Invalid: required spend_amount missing → flash + redirect, no row.
+    bad = f"Form Supplier Bad {RUN}"
+    resp = auth_client.post("/suppliers", data={
+        "name": bad, "lead_days": "7",
+        "product_sku": f"FORM-{RUN}-BADSPEND",
+        "product_name": "Never created",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "1",
+    })
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/suppliers")
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (bad,)
+    ) == 0
+    assert _count(
+        app,
+        "SELECT COUNT(*) AS cnt FROM products WHERE sku = %s",
+        (f"FORM-{RUN}-BADSPEND",),
+    ) == 0
+
+
+def test_supplier_form_field_names_match_route(app, auth_client):
+    """The rendered form must post the exact field names the route reads."""
+    resp = auth_client.get("/suppliers")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    for field in (
+        "product_sku", "product_name", "product_category",
+        "product_warehouse", "product_reorder_point", "product_unit_price",
+        "product_demand_rate", "product_ordering_cost", "product_holding_cost",
+    ):
+        assert f'name="{field}"' in html, field
+        # Indexed names (product_sku[0]) would not reach request.form.getlist.
+        assert f'name="{field}[' not in html, field
+
+
+def test_supplier_create_rejects_duplicate_name(app, auth_client):
+    """A supplier name is unique: the second supplier with the same name is rejected."""
+    name = f"Form Supplier Unique {RUN}"
+    first = auth_client.post("/suppliers", data={
+        "name": name, "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": f"FORM-{RUN}-UNIQ1",
+        "product_name": "Unique name product",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    })
+    assert first.status_code == 302
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (name,)
+    ) == 1
+
+    dup = auth_client.post("/suppliers", data={
+        "name": name, "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": f"FORM-{RUN}-UNIQ2",
+        "product_name": "Second product",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    }, follow_redirects=True)
+    assert dup.status_code == 200
+    assert "already exists" in dup.get_data(as_text=True)
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (name,)
+    ) == 1
+    assert _count(
+        app,
+        "SELECT COUNT(*) AS cnt FROM products WHERE sku = %s",
+        (f"FORM-{RUN}-UNIQ2",),
+    ) == 0
+
+
+def test_supplier_create_allows_same_product_name_for_two_suppliers(app, auth_client):
+    """Product names are not unique: two different suppliers may share one."""
+    shared = f"Shared Product {RUN}"
+    for suffix in ("A", "B"):
+        resp = auth_client.post("/suppliers", data={
+            "name": f"Form Supplier Shared {suffix} {RUN}",
+            "lead_days": "7", "spend_amount": "1500.00",
+            "product_sku": f"FORM-{RUN}-SHARED{suffix}",
+            "product_name": shared,
+            "product_warehouse": "WH-Test",
+            "product_unit_price": "5",
+        })
+        assert resp.status_code == 302
+    assert _count(
+        app,
+        "SELECT COUNT(*) AS cnt FROM products WHERE name = %s AND deleted_at IS NULL",
+        (shared,),
+    ) == 2
+
+
+def test_supplier_create_rejects_duplicate_name_case_insensitively(app, auth_client):
+    """'Acme' and 'acme' are the same supplier name."""
+    name = f"Form Supplier Case {RUN}"
+    first = auth_client.post("/suppliers", data={
+        "name": name, "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": f"FORM-{RUN}-CASE1",
+        "product_name": "Case product",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    })
+    assert first.status_code == 302
+
+    dup = auth_client.post("/suppliers", data={
+        "name": name.lower(), "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": f"FORM-{RUN}-CASE2",
+        "product_name": "Case product 2",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    }, follow_redirects=True)
+    assert dup.status_code == 200
+    assert "already exists" in dup.get_data(as_text=True)
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE LOWER(name) = LOWER(%s)", (name,)
+    ) == 1
+
+
+def test_supplier_create_rejects_too_many_product_rows(app, auth_client):
+    """One request may not carry an unbounded number of product rows."""
+    rows = 21
+    skus = [f"FORM-{RUN}-CAP{i}" for i in range(rows)]
+    resp = auth_client.post("/suppliers", data={
+        "name": f"Form Supplier Cap {RUN}", "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": skus,
+        "product_name": [f"Cap product {i}" for i in range(rows)],
+        "product_warehouse": ["WH-Test"] * rows,
+        "product_unit_price": ["5"] * rows,
+    })
+    assert resp.status_code == 302
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (f"Form Supplier Cap {RUN}",)
+    ) == 0
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM products WHERE sku LIKE %s", (f"FORM-{RUN}-CAP%",)
+    ) == 0
+
+
+def test_supplier_create_rejects_invalid_tone(app, auth_client):
+    """Tone is a fixed set; anything else is rejected before any write."""
+    name = f"Form Supplier BadTone {RUN}"
+    resp = auth_client.post("/suppliers", data={
+        "name": name, "lead_days": "7", "spend_amount": "1500.00",
+        "tone": "neon",
+        "product_sku": f"FORM-{RUN}-TONE",
+        "product_name": "Tone product",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    })
+    assert resp.status_code == 302
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (name,)
+    ) == 0
+
+
+def test_purchase_order_rejects_unknown_supplier(app, auth_client):
+    """A nonexistent supplier is rejected with a flash, not a 500."""
+    pid = _seed_product(app, f"FORM-{RUN}-BADSUP")
+    po_number = f"PO-FORM-{RUN}-BADSUP"
+    resp = auth_client.post("/purchase-orders", data={
+        "po_number": po_number, "supplier_id": "999999", "product_id": str(pid),
+        "quantity": "5", "unit_cost": "3.25", "status": "draft",
+    }, follow_redirects=True)
+    assert resp.status_code == 200
+    assert "Please select a supplier" in resp.get_data(as_text=True)
+    assert _count(
+        app,
+        "SELECT COUNT(*) AS cnt FROM purchase_orders WHERE po_number = %s",
+        (po_number,),
+    ) == 0
+
+
+def test_purchase_order_rejects_product_from_another_supplier(app, auth_client):
+    """The PO form only offers the selected supplier's products; enforce it."""
+    made = {}
+    for suffix in ("A", "B"):
+        name = f"Form Supplier POOwner {suffix} {RUN}"
+        resp = auth_client.post("/suppliers", data={
+            "name": name, "lead_days": "7", "spend_amount": "1500.00",
+            "product_sku": f"FORM-{RUN}-POOWN{suffix}",
+            "product_name": f"PO owner product {suffix}",
+            "product_warehouse": "WH-Test",
+            "product_unit_price": "5",
+        })
+        assert resp.status_code == 302
+        made[suffix] = name
+    with app.app_context():
+        with get_cursor() as cur:
+            cur.execute("SELECT id, supplier_id FROM products WHERE sku = %s",
+                        (f"FORM-{RUN}-POOWNA",))
+            product = cur.fetchone()
+            cur.execute("SELECT id FROM suppliers WHERE name = %s", (made["B"],))
+            other_supplier = cur.fetchone()["id"]
+
+    po_number = f"PO-FORM-{RUN}-MISMATCH"
+    resp = auth_client.post("/purchase-orders", data={
+        "po_number": po_number,
+        "supplier_id": str(other_supplier),
+        "product_id": str(product["id"]),
+        "quantity": "5", "unit_cost": "3.25", "status": "draft",
+    }, follow_redirects=True)
+    assert resp.status_code == 200
+    assert "does not belong to the selected supplier" in resp.get_data(as_text=True)
+    assert _count(
+        app,
+        "SELECT COUNT(*) AS cnt FROM purchase_orders WHERE po_number = %s",
+        (po_number,),
+    ) == 0
+
+
+def test_supplier_modal_submit_button_sits_outside_the_scrolling_body(app, auth_client):
+    """The submit button is in the modal footer, so it never needs scrolling."""
+    resp = auth_client.get("/suppliers")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert 'id="supplier-form"' in html
+    assert 'form="supplier-form"' in html
+    # The button lives after the form element (it is bound to it by id).
+    assert html.index('form="supplier-form"') > html.index('id="supplier-form"')
+
+
+def test_supplier_create_requires_products(app, auth_client):
+    """A supplier cannot be created without its product details."""
+    name = f"Form Supplier NoProduct {RUN}"
     resp = auth_client.post("/suppliers", data={
         "name": name, "location": "Testville", "lead_days": "7",
         "spend_amount": "1500.00", "reliability": "91", "tone": "green",
@@ -115,16 +376,72 @@ def test_supplier_create_form(app, auth_client):
     assert resp.headers["Location"].endswith("/suppliers")
     assert _count(
         app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (name,)
-    ) == 1
+    ) == 0
 
-    # Invalid: required spend_amount missing → flash + redirect, no row.
-    bad = f"Form Supplier Bad {RUN}"
-    resp = auth_client.post("/suppliers", data={"name": bad, "lead_days": "7"})
+    # Blank product rows count as no products → still rejected.
+    blank = f"Form Supplier BlankProduct {RUN}"
+    resp = auth_client.post("/suppliers", data={
+        "name": blank, "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": "  ", "product_name": "", "product_unit_price": "",
+    })
+    assert resp.status_code == 302
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (blank,)
+    ) == 0
+
+
+def test_supplier_create_invalid_product_creates_nothing(app, auth_client):
+    """An invalid product row aborts the whole supplier create (no partial data)."""
+    name = f"Form Supplier BadProduct {RUN}"
+    sku = f"FORM-{RUN}-BADPROD"
+    resp = auth_client.post("/suppliers", data={
+        "name": name, "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": sku,
+        "product_name": "",              # name is required by the product form
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    })
     assert resp.status_code == 302
     assert resp.headers["Location"].endswith("/suppliers")
     assert _count(
-        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (bad,)
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (name,)
     ) == 0
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM products WHERE sku = %s", (sku,)
+    ) == 0
+
+    # Duplicate SKU → rejected, and the supplier is not created either.
+    first = f"Form Supplier FirstSku {RUN}"
+    resp = auth_client.post("/suppliers", data={
+        "name": first, "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": sku,
+        "product_name": "First holder of the SKU",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    })
+    assert resp.status_code == 302
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (first,)
+    ) == 1
+
+    dup = f"Form Supplier DupSku {RUN}"
+    resp = auth_client.post("/suppliers", data={
+        "name": dup, "lead_days": "7", "spend_amount": "1500.00",
+        "product_sku": sku,                    # already used above
+        "product_name": "Duplicate SKU",
+        "product_warehouse": "WH-Test",
+        "product_unit_price": "5",
+    })
+    assert resp.status_code == 302
+    assert _count(
+        app, "SELECT COUNT(*) AS cnt FROM suppliers WHERE name = %s", (dup,)
+    ) == 0
+    assert _count(
+        app,
+        "SELECT COUNT(*) AS cnt FROM products "
+        "WHERE sku = %s AND deleted_at IS NULL",
+        (sku,),
+    ) == 1
 
 
 # ── 2. Purchase order ────────────────────────────────────────────────────────
@@ -178,12 +495,13 @@ def test_product_create_and_edit_form(app, auth_client):
             cur.execute("SELECT id FROM products WHERE sku = %s", (sku,))
             pid = cur.fetchone()["id"]
 
-    # Invalid: required name missing → 200 re-render with flash, no row.
+    # Invalid: required name missing → 302 redirect to inventory with flash (modal reopens), no row.
     bad_sku = f"FORM-{RUN}-BAD"
     resp = auth_client.post("/products/new", data={
         "sku": bad_sku, "warehouse": "WH-Test", "unit_price": "1",
     })
-    assert resp.status_code == 200
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/inventory")
     assert _count(
         app, "SELECT COUNT(*) AS cnt FROM products WHERE sku = %s", (bad_sku,)
     ) == 0
@@ -211,18 +529,19 @@ def test_movement_create_form(app, auth_client):
         "reference": ref, "notes": "form contract test",
     })
     assert resp.status_code == 302
-    assert resp.headers["Location"].endswith("/inventory")
+    assert resp.headers["Location"].endswith("/movements")
     assert _count(
         app, "SELECT COUNT(*) AS cnt FROM movements WHERE reference = %s", (ref,)
     ) == 1
 
-    # Invalid: quantity 0 → 200 re-render with flash, no row.
+    # Invalid: quantity 0 → 302 redirect to movements with flash (modal reopens), no row.
     bad_ref = f"FORM-{RUN}-INVALID"
     resp = auth_client.post("/movements/new", data={
         "product_id": str(pid), "type": "IN", "quantity": "0",
         "reference": bad_ref,
     })
-    assert resp.status_code == 200
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/movements")
     assert _count(
         app, "SELECT COUNT(*) AS cnt FROM movements WHERE reference = %s",
         (bad_ref,),

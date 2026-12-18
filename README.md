@@ -138,7 +138,7 @@ and Three.js 3D backgrounds.
 │       │   ├── ai-features.js   # EOQ calculator + shared UI helpers
 │       │   ├── main.js          # IntersectionObserver, toast, theme
 │       │   └── landing.js       # Landing page animations
-│       └── img/                 # favicon.svg, logo.svg
+│       └── img/                 # favicon.svg, logo.svg, landing/ (real app screenshots)
 ├── migrations/                  # Alembic migration system
 │   ├── env.py
 │   ├── script.py.mako
@@ -378,6 +378,7 @@ the same stored procedure and trigger validation as manual entry.
 | GET    | `/api/health`                     | Liveness probe                    |
 | GET    | `/api/products`                   | Paginated product list            |
 | GET    | `/api/products/<id>`              | Product detail                    |
+| GET    | `/api/products/by-supplier/<id>`  | Products of one supplier          |
 | POST   | `/api/products`                   | Create product                    |
 | PUT    | `/api/products/<id>`              | Update product                    |
 | DELETE | `/api/products/<id>`              | Delete product                    |
@@ -386,14 +387,17 @@ the same stored procedure and trigger validation as manual entry.
 | POST   | `/api/movements`                  | Record a stock movement           |
 | GET    | `/api/movements/recent?days=14`   | Daily movement totals             |
 | POST   | `/api/eoq/calculate`              | Run EOQ math on supplied params   |
-| POST   | `/api/data-refresh`               | Enqueue a manual data feed run    |
 
 ---
 
 ## UI Tour
 
-1. **Landing** — `/` — animated marketing page with live KPIs, 3D background,
-   movement chart, inventory mix, and Log in / Sign up.
+1. **Landing** — `/` — public marketing page over the 3D wave background
+   (untouched): asymmetric hero with a real screenshot of the dashboard and a
+   cinematic title-card entrance (scroll-scrubbed exit, honours
+   `prefers-reduced-motion`), dataset spec strip, bento feature grid using real
+   app screenshots, live control-tower chart and counters, workflow ribbon, EOQ
+   plate, and **Log in / Get started**.
 2. **Login / Register** — `/auth/*` — corporate card with demo credentials.
 3. **Dashboard** — `/` — KPI cards (stock health, AI savings YTD, reorder
    count), inventory mix, stock movement chart, reorder queue, top demand/sales,
@@ -403,8 +407,15 @@ the same stored procedure and trigger validation as manual entry.
    Reset controls.
 5. **Reorder alerts** — `/reorder-alerts` — severity-sorted cards with
    "Mark ordered" action.
-6. **Suppliers** — `/suppliers` — cards with reliability and lead time.
-7. **Purchase orders** — `/purchase-orders` — kanban board by status.
+6. **Suppliers** — `/suppliers` — cards with reliability and lead time. Adding a
+   supplier requires at least one product row (same fields as the product form);
+   the products are linked to the new supplier. Supplier names are unique
+   (case-insensitive) among active rows; product names may repeat across
+   suppliers. The modal is compact and its submit button stays pinned in the
+   footer, so the form never has to be scrolled.
+7. **Purchase orders** — `/purchase-orders` — kanban board by status. The create
+   form lists only the products of the selected supplier, and the server
+   rejects a product that belongs to a different supplier.
 8. **Warehouses** — `/warehouses` — capacity tiles.
 9. **Reports** — `/reports` — 5 tabs (Executive Summary, Warehouse Analytics,
    Procurement & Suppliers, Sales Performance, Inventory Health) with 15+

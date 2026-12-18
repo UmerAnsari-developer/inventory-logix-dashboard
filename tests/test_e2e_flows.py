@@ -215,13 +215,19 @@ def test_invalid_movement_rejected(app):
     resp = client.post("/movements/new", data={
         "product_id": product_id, "type": "OUT", "quantity": "10",
     })
-    assert resp.status_code == 200  # re-render with flash error, no redirect
+    # Modal form: redirects back to movements page on error (302)
+    assert resp.status_code == 302
+    assert resp.location.endswith("/movements")
     assert _db_stock(app, product_id) == 5  # trigger-enforced: unchanged
     with app.app_context():
         with get_cursor() as cur:
             cur.execute("SELECT COUNT(*) AS c FROM movements WHERE product_id = %s",
                         (product_id,))
             assert int(cur.fetchone()["c"]) == 0
+    # Follow redirect to verify flash error appears on movements page
+    resp = client.get("/movements", follow_redirects=True)
+    assert resp.status_code == 200
+    assert b"Stock-out would create a negative balance" in resp.data or b"Insufficient stock" in resp.data
 
 
 # ── Flow 5: login / logout cycle ─────────────────────────────────────────────

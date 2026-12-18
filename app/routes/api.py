@@ -166,6 +166,25 @@ def list_products():
     return api_response(api_cache.get_or_set(cache_key, _load))
 
 
+@api_bp.route("/products/by-supplier/<int:supplier_id>", methods=["GET"])
+@limiter.limit("120 per minute")
+@login_required
+def list_products_by_supplier(supplier_id):
+    """Return all products for a specific supplier (no pagination, lightweight)."""
+    try:
+        products = ProductRepository.find_by_supplier(supplier_id)
+        # Lightweight list for the PO form dropdown.
+        return api_response([
+            {"id": p["id"], "sku": p["sku"], "name": p["name"],
+             "category": p.get("category") or "",
+             "unit_price": float(p.get("unit_price") or 0)}
+            for p in products
+        ])
+    except Exception as exc:
+        current_app.logger.error("List products by supplier error: %s", exc, exc_info=True)
+        return api_error("PRODUCTS_BY_SUPPLIER_ERROR", "Could not load products.", status=500)
+
+
 @api_bp.route("/products/<int:product_id>", methods=["GET"])
 @login_required
 def get_product(product_id):

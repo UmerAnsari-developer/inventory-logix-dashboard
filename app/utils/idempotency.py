@@ -160,13 +160,26 @@ def idempotent(*, required: bool = False):
                         pass  # Don't fail the request if caching fails
                 # UI form POSTs answer with redirects — record the Location so
                 # a replay re-issues it without executing the view (no second
-                # row). (render_template returns a bare str — not recordable.)
+                # row). But DO NOT cache validation error redirects (302 with
+                # flash error) so the client can fix input and retry.
                 elif result.status_code in (301, 302, 303, 307, 308) and result.headers.get("Location"):
+                    # Check if this is a validation error redirect (has flash error)
+                    # Flash errors are stored in session['_flashes'] as ('error', 'message')
+                    is_validation_error = False
                     try:
-                        record_idempotency(key, user_id, {"redirect": result.headers["Location"]})
-                        recorded = True
+                        from flask import session
+                        flashes = session.get('_flashes', [])
+                        if any(category == 'error' for category, _ in flashes):
+                            is_validation_error = True
                     except Exception:
-                        pass  # Don't fail the request if caching fails
+                        pass
+                    
+                    if not is_validation_error:
+                        try:
+                            record_idempotency(key, user_id, {"redirect": result.headers["Location"]})
+                            recorded = True
+                        except Exception:
+                            pass  # Don't fail the request if caching fails
 
             if not recorded:
                 # Unrecordable response (200 HTML re-render, 4xx/5xx): release

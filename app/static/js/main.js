@@ -413,6 +413,11 @@ function getDlColor() { return document.documentElement.getAttribute('data-theme
     modal.querySelectorAll(".modal-close").forEach(function (btn) {
       btn.addEventListener("click", function () { closeModal(modal); });
     });
+    // Text buttons (e.g. "Cancel") close the modal too. Kept separate from
+    // .modal-close because that class carries the 30px icon-button styling.
+    modal.querySelectorAll("[data-modal-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () { closeModal(modal); });
+    });
     modal.addEventListener("click", function (e) {
       if (e.target === modal) closeModal(modal);
     });

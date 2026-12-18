@@ -3,7 +3,7 @@
     <div class="modal">
         <div class="modal-header">
             <h3 class="modal-title" id="draft-po-title">Create Draft PO</h3>
-            <button type="button" class="modal-close" onclick="closeDraftPOModal()" aria-label="Close">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close">&times;</button>
         </div>
         <div class="modal-body">
             <form id="draft-po-form" action="{{ url_for('ui.create_draft_po_from_replenishment') }}" method="POST">
@@ -24,7 +24,7 @@
                 </div>
 
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" onclick="closeDraftPOModal()">Cancel</button>
+                    <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
                     <button type="submit" class="btn btn-primary">Create Draft PO</button>
                 </div>
             </form>

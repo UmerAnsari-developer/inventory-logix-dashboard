@@ -130,12 +130,12 @@ def run_etl():
     import os
     os.environ.setdefault("FLASK_ENV", "production")
     from app import create_app
-    from app.database import etl_database
+    from app.database.etl import run_etl as run_etl_fn
     
     app = create_app("production")
     with app.app_context():
         print("Running ETL pipeline...")
-        result = etl_database()
+        result = run_etl_fn()
         if result.get("warehouse_etl_ok"):
             print("ETL completed successfully.")
             print(f"  Stages: {result.get('stages_completed', 0)}")

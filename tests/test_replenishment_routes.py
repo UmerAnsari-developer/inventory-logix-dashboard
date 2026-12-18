@@ -74,8 +74,11 @@ def test_alerts_page_renders_full_context(app):
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
     assert "Reorder Alerts" in html
-    assert 'id="warehouse"' in html
-    assert 'id="category"' in html
+    # Report-style multi-select filters (button + hidden JSON input per filter).
+    assert 'id="warehouseButton"' in html
+    assert 'id="warehouseJson"' in html
+    assert 'id="categoryButton"' in html
+    assert 'id="categoryJson"' in html
     assert "Days Cover" in html
 
 

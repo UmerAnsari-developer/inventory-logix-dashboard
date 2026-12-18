@@ -11,45 +11,174 @@
       <p class="heading-note">Products needing replenishment based on current stock and reorder points</p>
     </div>
     <div class="page-actions">
-      <a href="{{ url_for('ui.dashboard') }}" class="btn btn-secondary">Dashboard</a>
       <a href="{{ url_for('ui.replenishment_alerts', format='csv') }}" class="btn btn-secondary">Export CSV</a>
     </div>
   </div>
 
-  <!-- Filters -->
-  <div class="filter-bar">
+  <!-- Filters (shared Reorder Alerts styling) -->
+  <div class="report-filter-row">
     <form method="GET" class="filter-form">
-      <div class="filter-group">
-        <label for="warehouse">Warehouse</label>
-        <select name="warehouse" id="warehouse">
-          <option value="">All Warehouses</option>
-          {% for w in warehouses %}
-          <option value="{{ w }}" {% if warehouse == w %}selected{% endif %}>{{ w }}</option>
-          {% endfor %}
-        </select>
+      <label class="report-filter-label">
+        <span>Warehouse</span>
+        <div class="multi-select-wrapper">
+          <button type="button" class="filter-button" id="warehouseButton" aria-expanded="false" aria-controls="warehouseMenu">
+            <span id="warehouseButtonText">All warehouses</span>
+          </button>
+          <div class="filter-menu" id="warehouseMenu">
+            <div class="filter-header">Select Warehouses</div>
+            <div class="filter-options">
+              <label class="filter-option">
+                <input type="checkbox" name="warehouse_all" value="" data-all="true" {% if not selected_warehouses %}checked{% endif %}>
+                <span>All warehouses</span>
+              </label>
+              {% for w in warehouses %}
+              <label class="filter-option">
+                <input type="checkbox" name="warehouse" value="{{ w }}" {% if w in selected_warehouses %}checked{% endif %}>
+                <span>{{ w }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <input type="hidden" name="warehouse_json" id="warehouseJson" value='{{ (selected_warehouses|default([]))|tojson }}'>
+        </div>
+      </label>
+
+      <label class="report-filter-label">
+        <span>Category</span>
+        <div class="multi-select-wrapper">
+          <button type="button" class="filter-button" id="categoryButton" aria-expanded="false" aria-controls="categoryMenu">
+            <span id="categoryButtonText">All categories</span>
+          </button>
+          <div class="filter-menu" id="categoryMenu">
+            <div class="filter-header">Select Categories</div>
+            <div class="filter-options">
+              <label class="filter-option">
+                <input type="checkbox" name="category_all" value="" data-all="true" {% if not selected_categories %}checked{% endif %}>
+                <span>All categories</span>
+              </label>
+              {% for c in categories %}
+              <label class="filter-option">
+                <input type="checkbox" name="category" value="{{ c }}" {% if c in selected_categories %}checked{% endif %}>
+                <span>{{ c }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+          <input type="hidden" name="category_json" id="categoryJson" value='{{ (selected_categories|default([]))|tojson }}'>
+        </div>
+      </label>
+
+      <label class="report-filter-label">
+        <span>Stock Status</span>
+        <div class="multi-select-wrapper">
+          <button type="button" class="filter-button" id="statusButton" aria-expanded="false" aria-controls="statusMenu">
+            <span id="statusButtonText">All statuses</span>
+          </button>
+          <div class="filter-menu" id="statusMenu">
+            <div class="filter-header">Select Statuses</div>
+            <div class="filter-options">
+              <label class="filter-option">
+                <input type="checkbox" name="status_all" value="" data-all="true" {% if not selected_statuses %}checked{% endif %}>
+                <span>All statuses</span>
+              </label>
+              <label class="filter-option">
+                <input type="checkbox" name="status" value="critical" {% if 'critical' in selected_statuses %}checked{% endif %}>
+                <span>Critical</span>
+              </label>
+              <label class="filter-option">
+                <input type="checkbox" name="status" value="warning" {% if 'warning' in selected_statuses %}checked{% endif %}>
+                <span>Warning</span>
+              </label>
+              <label class="filter-option">
+                <input type="checkbox" name="status" value="good" {% if 'good' in selected_statuses %}checked{% endif %}>
+                <span>Good</span>
+              </label>
+            </div>
+          </div>
+          <input type="hidden" name="status_json" id="statusJson" value='{{ (selected_statuses|default([]))|tojson }}'>
+        </div>
+      </label>
+
+      <div class="report-actions">
+        <button type="submit" class="btn btn-primary">Apply Filters</button>
+        <a href="{{ url_for('ui.replenishment_alerts') }}" class="btn btn-secondary">Clear All</a>
       </div>
-      <div class="filter-group">
-        <label for="category">Category</label>
-        <select name="category" id="category">
-          <option value="">All Categories</option>
-          {% for c in categories %}
-          <option value="{{ c }}" {% if category == c %}selected{% endif %}>{{ c }}</option>
-          {% endfor %}
-        </select>
-      </div>
-      <div class="filter-group">
-        <label for="status">Stock Status</label>
-        <select name="status" id="status">
-          <option value="">All Status</option>
-          <option value="critical" {% if status == 'critical' %}selected{% endif %}>Critical</option>
-          <option value="warning" {% if status == 'warning' %}selected{% endif %}>Warning</option>
-          <option value="good" {% if status == 'good' %}selected{% endif %}>Good</option>
-        </select>
-      </div>
-      <button type="submit" class="btn btn-primary">Filter</button>
-      <a href="{{ url_for('ui.replenishment_alerts') }}" class="btn btn-secondary">Clear</a>
     </form>
   </div>
+
+  <script nonce="{{ csp_nonce }}">
+    document.addEventListener('DOMContentLoaded', () => {
+      const filters = [
+        { buttonId: 'warehouseButton', menuId: 'warehouseMenu', textId: 'warehouseButtonText', allName: 'warehouse_all', hiddenInputId: 'warehouseJson' },
+        { buttonId: 'categoryButton', menuId: 'categoryMenu', textId: 'categoryButtonText', allName: 'category_all', hiddenInputId: 'categoryJson' },
+        { buttonId: 'statusButton', menuId: 'statusMenu', textId: 'statusButtonText', allName: 'status_all', hiddenInputId: 'statusJson' },
+      ];
+
+      filters.forEach(f => {
+        const btn = document.getElementById(f.buttonId);
+        const menu = document.getElementById(f.menuId);
+        const textEl = document.getElementById(f.textId);
+        if (!btn || !menu) return;
+
+        // Toggle menu
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          menu.style.display = menu.style.display === 'block' ? 'none' : 'block';
+        });
+
+        // Handle checkbox changes
+        menu.addEventListener('change', (e) => {
+          if (e.target.type !== 'checkbox') return;
+          const allCheckbox = menu.querySelector(`[data-all="true"]`);
+          const checkboxes = menu.querySelectorAll('input[type="checkbox"]:not([data-all="true"])');
+          const checked = Array.from(checkboxes).filter(c => c.checked).map(c => c.value);
+
+          // Update "All" checkbox state
+          if (allCheckbox) {
+            allCheckbox.checked = checked.length === 0;
+          }
+
+          // Update button text
+          if (checked.length === 0) {
+            textEl.textContent = f.textId === 'warehouseButtonText' ? 'All warehouses' :
+                                f.textId === 'categoryButtonText' ? 'All categories' : 'All statuses';
+          } else if (checked.length <= 3) {
+            const labels = Array.from(checkboxes).filter(c => checked.includes(c.value)).map(c => c.nextElementSibling.textContent);
+            textEl.textContent = labels.join(', ');
+          } else {
+            textEl.textContent = `${checked.length} selected`;
+          }
+
+          // Update hidden JSON input
+          const hidden = document.getElementById(f.hiddenInputId);
+          if (hidden) {
+            hidden.value = JSON.stringify(checked);
+          }
+        });
+
+        // "All" checkbox logic
+        const allCheckbox = menu.querySelector(`[data-all="true"]`);
+        if (allCheckbox) {
+          allCheckbox.addEventListener('change', () => {
+            const checkboxes = menu.querySelectorAll('input[type="checkbox"]:not([data-all="true"])');
+            checkboxes.forEach(c => { c.checked = !allCheckbox.checked; });
+            menu.dispatchEvent(new Event('change'));
+          });
+        }
+      });
+
+      // Close menus when clicking outside
+      document.addEventListener('click', (e) => {
+        filters.forEach(f => {
+          const menu = document.getElementById(f.menuId);
+          const btn = document.getElementById(f.buttonId);
+          if (menu && menu.style.display === 'block' && !menu.contains(e.target) && e.target !== btn) {
+            menu.style.display = 'none';
+          }
+        });
+      });
+    });
+  </script>
 
   <!-- Alerts Table -->
   <div class="table-scroll compact" role="region" aria-label="Reorder alerts table" tabindex="0">

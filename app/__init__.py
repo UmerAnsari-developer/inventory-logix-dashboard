@@ -26,7 +26,6 @@ from .database.connection import (
 )
 from .extensions import csrf, limiter, login_manager
 from .repositories import UserRepository
-from .services.data_feed_service import DataFeedService, DataFeedConfig, run_data_feed
 from .services.job_queue_service import JobQueueService
 from .routes import ai_bp, api_bp, auth_bp, ui_bp
 from .routes.openapi import openapi_bp

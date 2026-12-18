@@ -1535,6 +1535,20 @@ html[data-theme="light"] input:-webkit-autofill:focus,
 html[data-theme="light"] input:-webkit-autofill:active {
     -webkit-text-fill-color: #222 !important;
 }
+/* DARK THEME: cover Chrome's light autofill / autofill-preview paint.
+   The app-wide rule above overlays a *transparent* inset shadow, so the
+   browser's light field background shows through while the forced #eee text
+   fill stays near-white (light box + light text). Paint an opaque themed
+   overlay instead. Scoped to .app-shell so the transparent-border auth
+   inputs keep their current look; light theme is untouched. */
+[data-theme="dark"] .app-shell input:-webkit-autofill,
+[data-theme="dark"] .app-shell input:-webkit-autofill:hover,
+[data-theme="dark"] .app-shell input:-webkit-autofill:focus,
+[data-theme="dark"] .app-shell input:-webkit-autofill:active {
+    -webkit-box-shadow: 0 0 0px 1000px var(--surface) inset !important;
+    -webkit-text-fill-color: var(--ink-2) !important;
+    background-color: var(--surface) !important;
+}
  /* PASSWORD WRAPPER — transparent, just holds input + toggle */
 .password-wrapper {
     position: relative;

@@ -70,6 +70,16 @@ class ProductRepository:
         return _decorate(row) if row else None
 
     @classmethod
+    def find_by_supplier(cls, supplier_id: int) -> list[dict]:
+        """Return all products for a specific supplier (lightweight, no pagination)."""
+        with get_cursor() as cur:
+            cur.execute(
+                "SELECT id, sku, name, category, unit_price FROM products WHERE supplier_id = %s AND deleted_at IS NULL ORDER BY sku",
+                (supplier_id,)
+            )
+            return [dict(r) for r in cur.fetchall()]
+
+    @classmethod
     def create(cls, payload: dict) -> int:
         with get_cursor(commit=True) as cur:
             cur.execute(

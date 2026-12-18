@@ -496,6 +496,173 @@ def test_filter_bar_zindex_regression_guard():
         )
 
 
+# ── Filter panels: Reorder Alerts is the shared visual contract ─────────────
+
+_FILTER_APPEARANCE_PROPERTIES = (
+    "backgroundColor",
+    "borderTopColor",
+    "borderTopWidth",
+    "borderTopLeftRadius",
+    "minHeight",
+    "paddingLeft",
+    "paddingRight",
+    "fontSize",
+)
+
+_FILTER_PANEL_PROPERTIES = (
+    "backgroundColor",
+    "borderTopColor",
+    "borderTopWidth",
+    "borderTopLeftRadius",
+    "paddingTop",
+    "paddingRight",
+    "paddingBottom",
+    "paddingLeft",
+    "marginBottom",
+    "gap",
+    "alignItems",
+)
+
+
+def _computed_properties(locator, properties):
+    """Read the browser's resolved styles for a real rendered element."""
+    return locator.evaluate(
+        """(element, names) => {
+            const style = getComputedStyle(element);
+            return Object.fromEntries(names.map((name) => [name, style[name]]));
+        }""",
+        list(properties),
+    )
+
+
+def test_filter_controls_match_reorder_alerts_appearance(page, auth_page):
+    """Every page's filter control uses the Reorder Alerts treatment."""
+    page.goto("/replenishment/alerts")
+    source = _computed_properties(
+        page.locator("#warehouseButton"), _FILTER_APPEARANCE_PROPERTIES
+    )
+
+    for path, selector in (
+        ("/inventory", "#invCategoryButton"),
+        ("/movements", "#mvTypeButton"),
+        ("/reports", "#monthButton"),
+    ):
+        page.goto(path)
+        actual = _computed_properties(
+            page.locator(selector), _FILTER_APPEARANCE_PROPERTIES
+        )
+        assert actual == source, f"{path} filter control differs from Reorder Alerts"
+
+
+def test_filter_panels_match_reorder_alerts_appearance(page, auth_page):
+    """Filter bars share one panel surface, spacing, and alignment."""
+    page.goto("/replenishment/alerts")
+    source = _computed_properties(
+        page.locator(".report-filter-row"), _FILTER_PANEL_PROPERTIES
+    )
+
+    for path, selector in (
+        ("/inventory", ".filter-bar"),
+        ("/movements", ".filter-bar"),
+        ("/reports", ".report-filter-row"),
+        ("/replenishment/dashboard", ".filter-bar"),
+        ("/admin/logs/", ".filter-bar"),
+        ("/admin/user_activity/", ".filter-bar"),
+    ):
+        page.goto(path)
+        actual = _computed_properties(
+            page.locator(selector).first, _FILTER_PANEL_PROPERTIES
+        )
+        assert actual == source, f"{path} filter panel differs from Reorder Alerts"
+
+
+def test_filter_panels_share_responsive_layout(page, auth_page):
+    """Filter bars use the same flow contract on desktop and mobile."""
+    layout_properties = ("flexDirection", "flexWrap", "alignItems")
+    mismatches = []
+
+    for viewport in (
+        {"width": 1440, "height": 900},
+        {"width": 375, "height": 812},
+    ):
+        page.set_viewport_size(viewport)
+        page.goto("/replenishment/alerts")
+        source = _computed_properties(
+            page.locator(".report-filter-row"), layout_properties
+        )
+
+        page.goto("/inventory")
+        target = _computed_properties(
+            page.locator(".filter-bar").first, layout_properties
+        )
+        if target != source:
+            mismatches.append(f"{viewport['width']}px: {target} != {source}")
+
+    assert not mismatches, "filter layout mismatch: " + "; ".join(mismatches)
+
+
+def test_native_filter_options_match_control_background(page, auth_page):
+    """Native dropdown options use their select's shared surface color."""
+    mismatches = []
+
+    for path, select_selector in (
+        ("/replenishment/dashboard", "#warehouse"),
+        ("/admin/logs/", "#level"),
+        ("/admin/user_activity/", "#user_id"),
+    ):
+        for theme in ("light", "dark"):
+            page.goto(path)
+            page.evaluate(
+                "(theme) => document.documentElement.setAttribute('data-theme', theme)",
+                theme,
+            )
+            select = page.locator(select_selector)
+            control_background = _computed_properties(
+                select, ("backgroundColor",)
+            )["backgroundColor"]
+            page.wait_for_function(
+                """({ selector, expected }) => {
+                    const select = document.querySelector(selector);
+                    const option = select && select.querySelector("option");
+                    return option &&
+                        getComputedStyle(option).backgroundColor === expected;
+                }""",
+                arg={"selector": select_selector, "expected": control_background},
+                timeout=2000,
+            )
+            option_background = _computed_properties(
+                select.locator("option").first, ("backgroundColor",)
+            )["backgroundColor"]
+            if option_background != control_background:
+                mismatches.append(
+                    f"{path} ({theme}): {option_background} != {control_background}"
+                )
+
+    assert not mismatches, "native option color mismatch: " + "; ".join(mismatches)
+
+
+def test_filter_option_items_use_panel_background(page, auth_page):
+    """Dropdown list items use the same opaque panel color as their menu."""
+    for path, menu_selector in (
+        ("/replenishment/alerts", "#warehouseMenu"),
+        ("/inventory", "#invCategoryMenu"),
+        ("/movements", "#mvTypeMenu"),
+        ("/reports", "#monthMenu"),
+    ):
+        page.goto(path)
+        menu = page.locator(menu_selector)
+        option = menu.locator(".filter-option").first
+        menu_background = _computed_properties(menu, ("backgroundColor",))[
+            "backgroundColor"
+        ]
+        option_background = _computed_properties(option, ("backgroundColor",))[
+            "backgroundColor"
+        ]
+        assert option_background == menu_background, (
+            f"{path} filter option background differs from its panel"
+        )
+
+
 # ── Fix-round: PO status select declarative confirm (CSP-dead onchange) ─
 
 def test_po_status_select_no_inline_handlers():
@@ -877,3 +1044,96 @@ def test_no_cdn_script_tags():
         if hits:
             offenders.append(f"{path.relative_to(TEMPLATES)} ({', '.join(hits)})")
     assert offenders == [], f"CDN script references remain: {offenders}"
+
+
+# ── Data-feed icon removed from header (frontend-only removal) ───────────
+
+def test_data_feed_icon_absent_theme_toggle_present(app):
+    """The 'Generate data feed' icon is removed; theme toggle remains.
+
+    RED evidence: the pre-removal template contains both buttons, so this test
+    would fail on the old markup.
+    """
+    client = _session_client(app, "admin")
+    body = client.get("/").get_data(as_text=True)
+
+    # Data-feed button must not render
+    assert 'id="dataRefreshButton"' not in body, (
+        "data feed refresh icon still present in header"
+    )
+    assert 'aria-label="Refresh data feed"' not in body, (
+        "data feed refresh label still present"
+    )
+    assert 'title="Generate data feed"' not in body, (
+        "data feed refresh title still present"
+    )
+
+    # Theme toggle must still render
+    assert 'id="themeToggleButton"' in body, "theme toggle button missing"
+    assert 'aria-label="Toggle theme"' in body, "theme toggle label missing"
+    assert 'title="Toggle light/dark mode"' in body, "theme toggle title missing"
+
+
+# ── Dark theme: autofill paint must not turn the field light ───────────
+
+def test_dark_theme_autofill_overlay_is_opaque():
+    """Chrome paints a light background on autofilled / autofill-previewed
+    fields. The app-wide override uses a transparent inset shadow, so that
+    light paint shows through while the forced #eee text fill stays
+    near-white: the reported "whitish box, whitish text" in dark theme.
+    """
+    css = AI_FEATURES_CSS.read_text(encoding="utf-8")
+
+    # RED evidence: the app-wide rule is transparent, so it cannot hide the
+    # browser's light autofill paint.
+    global_rule = re.search(r"input:-webkit-autofill[^{]*\{([^}]*)\}", css)
+    assert global_rule, "app-wide autofill rule missing"
+    assert "transparent inset" in global_rule.group(1), (
+        "RED proof broken: app-wide autofill rule is expected to be transparent"
+    )
+
+    # Parse leaf rules (comments stripped) so the scope check and the
+    # declaration check are made against the SAME rule.
+    plain = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    rules = re.findall(r"([^{}]+)\{([^}]*)\}", plain)
+    scoped = [
+        (selector, body)
+        for selector, body in rules
+        if '[data-theme="dark"]' in selector
+        and ".app-shell" in selector
+        and "input:-webkit-autofill" in selector
+    ]
+    assert scoped, (
+        "dark-theme autofill override scoped to .app-shell missing "
+        "from ai-features.css"
+    )
+    _selector, body = scoped[-1]
+
+    def declaration(name: str) -> str:
+        m = re.search(re.escape(name) + r"\s*:\s*([^;]+);", body)
+        assert m, f"{name} missing from the dark autofill override"
+        return m.group(1).strip()
+
+    shadow = declaration("-webkit-box-shadow")
+    assert "inset" in shadow, (
+        "an outer shadow cannot cover Chrome's internal autofill background"
+    )
+    assert "transparent" not in shadow, (
+        "transparent inset shadow lets Chrome's light autofill paint through"
+    )
+    assert "var(--surface)" in shadow, (
+        "dark autofill overlay must use the themed surface colour"
+    )
+    assert "!important" in shadow, (
+        "the override must be !important to beat the app-wide autofill rule"
+    )
+
+    fill = declaration("-webkit-text-fill-color")
+    assert fill == "var(--ink-2) !important", (
+        "dark autofill text fill must be the themed ink token with !important"
+    )
+
+    background = declaration("background-color")
+    assert background == "var(--surface) !important", (
+        "dark autofill background must be the themed surface with !important"
+    )

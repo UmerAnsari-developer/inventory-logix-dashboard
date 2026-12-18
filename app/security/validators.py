@@ -1,6 +1,7 @@
 """Input validation helpers used by forms and API endpoints."""
 from __future__ import annotations
 
+import math
 import re
 from decimal import Decimal, InvalidOperation
 
@@ -22,13 +23,23 @@ def validate_sku(value: str) -> str:
 def validate_positive_number(value, name: str = "value", allow_zero: bool = True) -> float:
     try:
         number = float(value)
-    except (TypeError, InvalidOperation):
+    except (TypeError, ValueError, InvalidOperation):
         raise ValidationError(f"{name} must be numeric.")
+    if not math.isfinite(number):
+        raise ValidationError(f"{name} must be a finite number.")
     if number < 0:
         raise ValidationError(f"{name} cannot be negative.")
     if not allow_zero and number == 0:
         raise ValidationError(f"{name} must be greater than zero.")
     return round(number, 4)
+
+
+def parse_int(value, name: str = "value") -> int:
+    """Whole-number parser that raises ValidationError instead of ValueError."""
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        raise ValidationError(f"{name} must be a whole number.")
 
 
 def validate_string_length(value: str, name: str, minimum: int = 1, maximum: int = 200) -> str:

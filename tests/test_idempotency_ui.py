@@ -240,19 +240,21 @@ def test_double_submit_po_status(app):
 # ── validation errors are retryable ─────────────────────────────────────────
 
 def test_validation_error_not_cached(app):
-    """200 HTML re-render (insufficient stock) → not recorded, retry executes."""
+    """302 redirect to movements (insufficient stock) → not recorded, retry executes."""
     pid = _mk_product(app, stock=2)
     key = f"ui-test-{RUN}-verr"
     client = _session_client(app, "admin")
     data = {"product_id": pid, "type": "OUT", "quantity": "50", "idempotency_key": key}
 
     first = client.post("/movements/new", data=data)
-    assert first.status_code == 200  # re-render with flash error
+    assert first.status_code == 302  # redirect to movements with flash error
+    assert first.headers["Location"].endswith("/movements")
     assert "Idempotency-Replayed" not in first.headers
 
     second = client.post("/movements/new", data=data)
     # Retry re-executes (not 409, not a replay) — the key was released.
-    assert second.status_code == 200
+    assert second.status_code == 302
+    assert second.headers["Location"].endswith("/movements")
     assert "Idempotency-Replayed" not in second.headers
 
     with app.app_context():

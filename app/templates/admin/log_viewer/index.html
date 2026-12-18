@@ -13,33 +13,35 @@
   </div>
 </div>
 
-<form method="get" action="{{ url_for('admin_log_viewer.index') }}" class="filter-bar">
-  <label class="inv-filter-label">
-    <span>Level</span>
-    <select id="level" name="level">
-      <option value="">All Levels</option>
-      <option value="DEBUG" {% if filter_params.level == 'DEBUG' %}selected{% endif %}>DEBUG</option>
-      <option value="INFO" {% if filter_params.level == 'INFO' %}selected{% endif %}>INFO</option>
-      <option value="WARNING" {% if filter_params.level == 'WARNING' %}selected{% endif %}>WARNING</option>
-      <option value="ERROR" {% if filter_params.level == 'ERROR' %}selected{% endif %}>ERROR</option>
-      <option value="CRITICAL" {% if filter_params.level == 'CRITICAL' %}selected{% endif %}>CRITICAL</option>
-    </select>
-  </label>
-  <label class="inv-filter-label">
-    <span>Start Date</span>
-    <input type="date" id="start_date" name="start_date" value="{{ filter_params.start_date or '' }}">
-  </label>
-  <label class="inv-filter-label">
-    <span>End Date</span>
-    <input type="date" id="end_date" name="end_date" value="{{ filter_params.end_date or '' }}">
-  </label>
-  <label class="inv-filter-label">
-    <span>Search</span>
-    <input type="text" id="search" name="search" value="{{ filter_params.search or '' }}"
-           placeholder="Search in log messages">
-  </label>
-  <button type="submit" class="btn btn-primary">Filter</button>
-</form>
+<div class="filter-bar">
+  <form method="get" action="{{ url_for('admin_log_viewer.index') }}" class="filter-form">
+    <div class="filter-group">
+      <label for="level">Level</label>
+      <select id="level" name="level">
+        <option value="">All Levels</option>
+        <option value="DEBUG" {% if filter_params.level == 'DEBUG' %}selected{% endif %}>DEBUG</option>
+        <option value="INFO" {% if filter_params.level == 'INFO' %}selected{% endif %}>INFO</option>
+        <option value="WARNING" {% if filter_params.level == 'WARNING' %}selected{% endif %}>WARNING</option>
+        <option value="ERROR" {% if filter_params.level == 'ERROR' %}selected{% endif %}>ERROR</option>
+        <option value="CRITICAL" {% if filter_params.level == 'CRITICAL' %}selected{% endif %}>CRITICAL</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label for="start_date">Start Date</label>
+      <input type="date" id="start_date" name="start_date" value="{{ filter_params.start_date or '' }}">
+    </div>
+    <div class="filter-group">
+      <label for="end_date">End Date</label>
+      <input type="date" id="end_date" name="end_date" value="{{ filter_params.end_date or '' }}">
+    </div>
+    <div class="filter-group">
+      <label for="search">Search</label>
+      <input type="text" id="search" name="search" value="{{ filter_params.search or '' }}" placeholder="Search in log messages">
+    </div>
+    <button type="submit" class="btn btn-primary">Filter</button>
+    <a href="{{ url_for('admin_log_viewer.index') }}" class="btn btn-secondary">Clear</a>
+  </form>
+</div>
 
 {% if log_entries %}
 <div class="table-scroll">

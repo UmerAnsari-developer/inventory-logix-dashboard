@@ -407,12 +407,14 @@ def inventory():
         }
 
     cached = products_cache.get_or_set(cache_key, _load)
+    suppliers = SupplierRepository.list_all()
     return render_template(
         "inventory.html",
         products=cached["products"],
         pagination=cached["pagination"],
         categories=cached["categories"],
         warehouses=cached["warehouses"],
+        suppliers=suppliers,
         query=query,
         selected_categories=[c for c in query["category"].split(",") if c],
         selected_warehouses=[w for w in query["warehouse"].split(",") if w],
@@ -476,6 +478,9 @@ def product_form(product_id: int | None = None):
             cache_bust_products()
         except Exception as exc:
             flash(str(exc), "error")
+            if product_id is None:
+                # CREATE via modal: redirect back to list page so modal reopens with error
+                return redirect(url_for("ui.inventory"))
             return render_template(
                 "product_form.html", product=payload, suppliers=suppliers,
                 categories=categories, warehouses=warehouses,
@@ -654,9 +659,11 @@ def movement_form():
             )
             flash("Movement saved.", "success")
             cache_bust_movements()
-            return redirect(url_for("ui.inventory"))
+            return redirect(url_for("ui.movements"))
         except Exception as exc:
             flash(str(exc), "error")
+            # Redirect back to movements page so modal reopens with error
+            return redirect(url_for("ui.movements"))
     return render_template("movement_form.html", products=products, preselect=preselect)
 
 
@@ -821,7 +828,58 @@ def movements():
 @login_required
 def suppliers():
     rows = suppliers_cache.get_or_set("list_all", SupplierRepository.list_all)
-    return render_template("suppliers.html", suppliers=rows)
+    # The add-supplier modal (and its warehouse/category options) is only
+    # rendered for write roles.
+    can_manage = current_user.role in ("admin", "manager")
+    return render_template(
+        "suppliers.html",
+        suppliers=rows,
+        warehouses=ProductRepository.warehouses() if can_manage else [],
+        categories=ProductRepository.categories() if can_manage else [],
+    )
+
+
+# Product fields posted once per product row of the "add supplier" form.
+_SUPPLIER_PRODUCT_FIELDS = (
+    ("name", "product_name"),
+    ("category", "product_category"),
+    ("warehouse", "product_warehouse"),
+    ("reorder_point", "product_reorder_point"),
+    ("unit_price", "product_unit_price"),
+    ("demand_rate", "product_demand_rate"),
+    ("ordering_cost", "product_ordering_cost"),
+    ("holding_cost", "product_holding_cost"),
+)
+
+
+def _supplier_product_payloads(form) -> list[dict]:
+    """Group the repeated ``product_*`` form fields into one payload per row.
+
+    Each row posts the same field names, so the values arrive in DOM order.
+    Rows without a SKU are ignored; the caller rejects the form when no
+    product row is left.
+    """
+    payloads: list[dict] = []
+    for index, sku in enumerate(form.getlist("product_sku")):
+        if not (sku or "").strip():
+            continue
+        payload = {"sku": sku}
+        for key, field in _SUPPLIER_PRODUCT_FIELDS:
+            values = form.getlist(field)
+            payload[key] = values[index] if index < len(values) else ""
+        payload["reorder_point"] = payload["reorder_point"] or 0
+        # Empty EOQ fields stay unset (the product form treats the trio as
+        # optional, but all three or none).
+        payload["demand_rate"] = payload["demand_rate"] or None
+        payload["ordering_cost"] = payload["ordering_cost"] or None
+        payload["holding_cost"] = payload["holding_cost"] or None
+        payload["current_stock"] = 0
+        payloads.append(payload)
+    return payloads
+
+
+# Product rows accepted per supplier create request (bounds the work per POST).
+MAX_SUPPLIER_PRODUCT_ROWS = 20
 
 
 @ui_bp.route("/suppliers", methods=["POST"])
@@ -830,7 +888,7 @@ def suppliers():
 @idempotent()
 def suppliers_create():
     try:
-        SupplierService.create({
+        supplier_payload = SupplierService.validate_payload({
             "name": request.form.get("name"),
             "location": request.form.get("location"),
             "lead_days": request.form.get("lead_days"),
@@ -838,10 +896,37 @@ def suppliers_create():
             "reliability": request.form.get("reliability") or 90,
             "tone": request.form.get("tone", "amber"),
         })
-        flash("Supplier added", "success")
+
+        product_payloads = _supplier_product_payloads(request.form)
+        if not product_payloads:
+            raise ValueError("Add at least one product for this supplier.")
+        if len(product_payloads) > MAX_SUPPLIER_PRODUCT_ROWS:
+            raise ValueError(
+                f"At most {MAX_SUPPLIER_PRODUCT_ROWS} products per supplier."
+            )
+
+        # Validate every product before writing anything, so a bad row can
+        # never leave a half-created supplier behind.
+        seen_skus: set[str] = set()
+        for payload in product_payloads:
+            ProductService.validate_payload(payload, is_update=False)
+            if payload["sku"] in seen_skus or ProductRepository.find_by_sku(payload["sku"]):
+                raise ValueError(f"SKU {payload['sku']} already exists.")
+            seen_skus.add(payload["sku"])
+
+        # Supplier + products are written in ONE transaction: all or nothing.
+        SupplierService.create_with_products(supplier_payload, product_payloads)
+        flash(f"Supplier added with {len(product_payloads)} product(s)", "success")
         cache_bust_suppliers()
-    except Exception as exc:
+        cache_bust_products()
+        # The PO board caches the supplier + product dropdowns.
+        cache_bust_purchase_orders()
+    except ValueError as exc:
+        # Domain/validation errors (ProductError, SupplierError, plain ValueError).
         flash(str(exc), "error")
+    except Exception:
+        current_app.logger.exception("Failed to create supplier")
+        flash("Could not add the supplier. Please try again.", "error")
     return redirect(url_for("ui.suppliers"))
 
 
@@ -1033,10 +1118,8 @@ def _load_supplier_analytics() -> dict:
 def purchase_orders():
     def _load_board():
         with get_cursor() as cur:
-            cur.execute("SELECT id, name FROM suppliers ORDER BY name")
+            cur.execute("SELECT id, name FROM suppliers WHERE deleted_at IS NULL ORDER BY name")
             sup = list(cur.fetchall())
-            cur.execute("SELECT id, sku, name FROM products ORDER BY sku")
-            prods = list(cur.fetchall())
             cur.execute("SELECT * FROM sp_po_list_by_status(NULL)")
             all_pos = list(cur.fetchall())
             cur.execute("SELECT * FROM sp_po_counts_by_status()")
@@ -1052,7 +1135,6 @@ def purchase_orders():
         return {
             "counts": counts,
             "suppliers": sup,
-            "products": prods,
             "draft": by_status["draft"],
             "approved": by_status["approved"],
             "in_transit": by_status["in_transit"],
@@ -1065,7 +1147,6 @@ def purchase_orders():
     return render_template("purchase_orders.html",
                            counts=board["counts"],
                            suppliers=board["suppliers"],
-                           products=board["products"],
                            today=date.today(),
                            draft=board["draft"],
                            approved=board["approved"],
@@ -1103,11 +1184,36 @@ def purchase_orders_create():
     if not payload["product_id"]:
         flash("Please select a product.", "error")
         return redirect(url_for("ui.purchase_orders"))
-    qty = int(payload["quantity"])
+    try:
+        supplier_id = int(payload["supplier_id"])
+        product_id = int(payload["product_id"])
+    except (TypeError, ValueError):
+        flash("Please select a supplier and a product.", "error")
+        return redirect(url_for("ui.purchase_orders"))
+    # The form only offers the selected supplier's products; enforce the same
+    # rule server-side so a crafted POST cannot mis-attribute a product.
+    supplier = SupplierRepository.find(supplier_id)
+    if not supplier:
+        flash("Please select a supplier.", "error")
+        return redirect(url_for("ui.purchase_orders"))
+    product = ProductRepository.find(product_id)  # sp_product_find hides soft-deleted rows
+    if not product:
+        flash("Please select a product.", "error")
+        return redirect(url_for("ui.purchase_orders"))
+    if product.get("supplier_id") and int(product["supplier_id"]) != supplier_id:
+        flash("That product does not belong to the selected supplier.", "error")
+        return redirect(url_for("ui.purchase_orders"))
+    payload["supplier_id"] = supplier_id
+    payload["product_id"] = product_id
+    try:
+        qty = int(payload["quantity"])
+        unit_cost = float(payload["unit_cost"])
+    except (TypeError, ValueError):
+        flash("Quantity and unit cost must be numbers.", "error")
+        return redirect(url_for("ui.purchase_orders"))
     if qty <= 0:
         flash("Quantity must be at least 1.", "error")
         return redirect(url_for("ui.purchase_orders"))
-    unit_cost = float(payload["unit_cost"])
     if unit_cost < 0:
         flash("Unit cost cannot be negative.", "error")
         return redirect(url_for("ui.purchase_orders"))
@@ -3123,24 +3229,6 @@ def monitoring_run_etl():
     return redirect(url_for("ui.monitoring"))
 
 
-@ui_bp.route("/api/data-refresh", methods=["POST"])
-@login_required
-def data_refresh():
-    from app.services.data_feed_service import DataFeedService, DataFeedConfig, run_data_feed
-    
-    config = DataFeedConfig(
-        enabled=True,
-        chunk_size=20,
-        max_per_product=1,
-        max_quantity=100,
-        max_total=100,
-        dry_run=False,
-    )
-    service = DataFeedService(config)
-    result = service.run()
-    return api_response({"result": result, "message": "Data refresh completed"})
-
-
 def _landing_stats():
     """Public landing page stats — real DB aggregates (no hardcoded demo values)."""
     from ..database import get_cursor
@@ -3214,23 +3302,22 @@ def _landing_stats():
                 for r in cur.fetchall()
             ]
 
-            # Real 12-month movement series (monthly OUT totals)
+            # Real 12-month movement series, ending with the current month.
             cur.execute(
                 """
                 SELECT date_trunc('month', created_at)::date AS month,
                        COALESCE(SUM(quantity), 0) AS total
                 FROM movements
-                WHERE created_at >= (CURRENT_DATE - INTERVAL '11 months')
+                WHERE created_at >= date_trunc('month', CURRENT_DATE) - INTERVAL '11 months'
                   AND deleted_at IS NULL
                 GROUP BY month ORDER BY month
                 """
             )
             by_month = {r["month"].strftime("%b"): int(r["total"]) for r in cur.fetchall()}
             months = []
-            d = today.replace(day=1) - timedelta(days=330)
-            for _ in range(12):
-                d = (d.replace(day=28) + timedelta(days=4)).replace(day=1)
-                months.append(d.strftime("%b"))
+            for offset in range(11, -1, -1):
+                index = today.year * 12 + today.month - 1 - offset
+                months.append(date(index // 12, index % 12 + 1, 1).strftime("%b"))
             stats["dates"] = months
             stats["series"] = [by_month.get(m, 0) for m in months]
     except Exception:

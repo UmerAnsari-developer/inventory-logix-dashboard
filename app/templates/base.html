@@ -41,9 +41,9 @@
     })();
   </script>
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5a562673" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-features.css') }}?v=a807cf7c" />
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=7ff89f72" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5f64e8d2" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ai-features.css') }}?v=49943827" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}?v=37bc3bcb" />
   <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}?v=ddb8b099" defer></script>
   <script src="{{ url_for('static', filename='js/vendor/chartjs-plugin-datalabels.min.js') }}?v=f3adb031"
     defer></script>
@@ -226,12 +226,6 @@
             <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
           </svg>
         </button>
-        <button class="top-action" id="dataRefreshButton" aria-label="Refresh data feed" title="Generate data feed">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M23 4v6h-6"/><path d="M1 20v-6h6"/>
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
-          </svg>
-        </button>
         <div class="user-menu-wrap">
           <button type="button" class="user-chip" id="userMenuButton" aria-haspopup="true" aria-expanded="false"
             aria-controls="userDropdown">
@@ -285,7 +279,7 @@
 
   <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 
-  <script defer src="{{ url_for('static', filename='js/main.js') }}?v=01ee7146"></script>
+  <script defer src="{{ url_for('static', filename='js/main.js') }}?v=646dae73"></script>
   <script defer src="{{ url_for('static', filename='js/ai-features.js') }}?v=c2d111fd"></script>
   <script defer src="{{ url_for('static', filename='js/http-client.js') }}?v=0a957d3f"></script>
   <script defer src="{{ url_for('static', filename='js/session-handler.js') }}?v=1d5a4033"></script>
@@ -327,31 +321,6 @@
         document.documentElement.setAttribute('data-theme', next);
         localStorage.setItem('stockflow-theme', next);
         localStorage.setItem('theme', next);
-      });
-    });
-  </script>
-  <script nonce="{{ csp_nonce }}">
-    document.addEventListener('DOMContentLoaded', () => {
-      const btn = document.getElementById('dataRefreshButton');
-      if (!btn) return;
-      const svg = btn.innerHTML;
-      btn.addEventListener('click', async () => {
-        btn.disabled = true;
-        btn.innerHTML = '⏳';
-        try {
-          const token = document.querySelector('meta[name="csrf-token"]').content;
-          const resp = await fetch('/api/data-refresh', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token }
-          });
-          const data = await resp.json();
-          showToast('Data refresh triggered (Job ID: ' + data.job_id + ')', 'success');
-        } catch (e) {
-          showToast('Failed to trigger refresh', 'error');
-        } finally {
-          btn.disabled = false;
-          btn.innerHTML = svg;
-        }
       });
     });
   </script>
